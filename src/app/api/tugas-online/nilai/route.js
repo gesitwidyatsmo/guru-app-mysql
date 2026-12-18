@@ -3,6 +3,7 @@ import { createClient } from '@/utils/supabase/server';
 import { supabaseAdmin } from '@/utils/supabase/admin';
 import { getTodayDateString } from '@/lib/dateUtils';
 import { clampScore } from '@/lib/penilaianUtils';
+import { resolveActiveAcademicPeriod } from '@/lib/eraporServerUtils';
 
 export async function POST(request) {
 	try {
@@ -121,16 +122,12 @@ export async function POST(request) {
 
 				// Resolve periode aktif
 				let targetTA = body.tahun_ajar || null;
-				let targetSem = body.semester ? parseInt(body.semester) : null;
+				let targetSem = body.semester ? parseInt(body.semester, 10) : null;
 				if (!targetTA || !targetSem) {
-					const { data: taRow } = await supabaseAdmin.from('tahun_ajar').select('nama, semester').eq('is_aktif', true).single();
-					if (taRow) {
-						targetTA = targetTA || taRow.nama;
-						targetSem = targetSem || taRow.semester;
-					}
+					const activePeriod = await resolveActiveAcademicPeriod(supabaseAdmin);
+					targetTA = targetTA || activePeriod.tahunAjar;
+					targetSem = targetSem || activePeriod.semester;
 				}
-				targetTA = targetTA || '2026/2027';
-				targetSem = targetSem || 1;
 
 				// Insert Header (nilai_tugas) — satu per kelas, jangan timpa tanggal jika sudah ada
 				const { error: headerError } = await supabaseAdmin.from('nilai_tugas').upsert({

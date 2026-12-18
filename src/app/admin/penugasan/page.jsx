@@ -5,12 +5,17 @@ import Loader from '@/app/components/loading';
 import Swal from 'sweetalert2';
 import { createClient } from '@/utils/supabase/client';
 import { useAdminAuth } from '../AdminLayoutClient';
+import { useAcademic } from '@/context/AcademicContext';
+import AcademicPeriodChip from '@/app/components/AcademicPeriodChip';
 
 const buildKelasMapelKey = (kelas, mapel) =>
 	`${String(kelas || '').trim().toLowerCase()}|||${String(mapel || '').trim().toLowerCase()}`;
 
 export default function PenugasanPage() {
 	const { role: authRole } = useAdminAuth();
+	const { tahunAjar, tahunAjarAktif, isLoading: isAcademicLoading } = useAcademic();
+	const activeTahunAjar = tahunAjar || tahunAjarAktif || '2026/2027';
+	const isViewingActiveYear = !tahunAjarAktif || activeTahunAjar === tahunAjarAktif;
 	const [penugasanList, setPenugasanList] = useState([]);
 	const [guruList, setGuruList] = useState([]);
 	const [kelasList, setKelasList] = useState([]);
@@ -49,24 +54,14 @@ export default function PenugasanPage() {
 			if (profile?.role !== 'Admin' && profile?.role !== 'Kepala Sekolah' && profile?.role !== 'Kurikulum') throw new Error('Akses KBM Ditolak.');
 			setCurrentUserRole(profile?.role);
 
-			// 1. Ambil data Penugasan KBM
-			const { data: kbmData, error: kbmError } = await supabase.from('guru_kbm').select(`
-				id_kbm, id_user, kelas, mapel, users!guru_kbm_id_user_fkey(username, nama_lengkap)
-			`);
-			if (kbmError) throw kbmError;
+			// 1. Ambil data Penugasan KBM per Tahun Ajar (berlaku sama untuk Semester 1 & 2)
+			const resKbm = await fetch(`/api/kbm?tahun_ajar=${encodeURIComponent(activeTahunAjar)}`, {
+				cache: 'no-store',
+			});
+			const kbmData = resKbm.ok ? await resKbm.json() : [];
+			if (!resKbm.ok) throw new Error(kbmData?.error || 'Gagal memuat data penugasan KBM.');
 
-			const formattedKBM = (kbmData || [])
-				.map((r) => ({
-					id_kbm: r.id_kbm,
-					id_user: r.id_user,
-					username: r.users?.username || 'Akun Terhapus',
-					nama_guru: r.users?.nama_lengkap || 'Akun Terhapus',
-					kelas: r.kelas,
-					mapel: r.mapel,
-				}))
-				.sort((a, b) => a.nama_guru.localeCompare(b.nama_guru));
-
-			setPenugasanList(formattedKBM);
+			setPenugasanList(Array.isArray(kbmData) ? kbmData : []);
 
 			// 2. Ambil daftar Guru
 			const { data: guruData } = await supabase.from('users').select('*').eq('role', 'Guru').order('nama_lengkap', { ascending: true });
@@ -87,8 +82,10 @@ export default function PenugasanPage() {
 	};
 
 	useEffect(() => {
-		fetchAllData();
-	}, []);
+		if (!isAcademicLoading) {
+			fetchAllData();
+		}
+	}, [activeTahunAjar, isAcademicLoading]);
 
 	// Petakan pasangan (kelas, mapel) -> daftar guru pengampu untuk mendeteksi kelas & mapel dengan >= 2 guru
 	const kelasMapelTeachersMap = useMemo(() => {
@@ -156,12 +153,24 @@ export default function PenugasanPage() {
 		: [];
 
 	const openModal = () => {
+		if (!isViewingActiveYear) {
+			Swal.fire(
+				'Mode Arsip Tahun Ajar',
+				`Anda sedang melihat arsip TA ${activeTahunAjar}. Pindah ke TA Aktif (${tahunAjarAktif}) terlebih dahulu untuk menambah penugasan baru.`,
+				'info'
+			);
+			return;
+		}
 		setFormData({ id_user: '', kelas: '', mapel: '' });
 		setIsModalOpen(true);
 	};
 
 	const handleSubmit = async (e) => {
 		e.preventDefault();
+		if (!isViewingActiveYear) {
+			Swal.fire('Mode Arsip', `Tidak dapat menambah penugasan pada arsip TA ${activeTahunAjar}.`, 'warning');
+			return;
+		}
 		if (!formData.id_user || !formData.kelas || !formData.mapel) {
 			Swal.fire('Perhatian', 'Harap pilih Guru, Kelas, dan Mata Pelajaran!', 'warning');
 			return;
@@ -195,22 +204,25 @@ export default function PenugasanPage() {
 
 		try {
 			setSubmitting(true);
-			const supabase = createClient();
-			const newKBM = {
-				id_kbm: 'KBM-' + Date.now() + Math.random().toString(36).substring(2, 6).toUpperCase(),
-				id_user: formData.id_user,
-				kelas: formData.kelas,
-				mapel: formData.mapel,
-			};
-			const { error } = await supabase.from('guru_kbm').insert([newKBM]);
-			if (error) throw error;
+			const res = await fetch('/api/kbm', {
+				method: 'POST',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify({
+					id_user: formData.id_user,
+					kelas: formData.kelas,
+					mapel: formData.mapel,
+					tahun_ajar: activeTahunAjar,
+				}),
+			});
+			const resData = await res.json().catch(() => ({}));
+			if (!res.ok) throw new Error(resData?.error || 'Gagal menyimpan penugasan KBM.');
 
 			setIsModalOpen(false);
 			await fetchAllData();
 			Swal.fire({
 				icon: 'success',
 				title: 'Ditugaskan!',
-				text: 'Relasi mengajar KBM telah berhasil diformalkan.',
+				text: `Relasi mengajar KBM untuk TA ${activeTahunAjar} (Sem 1 & 2) telah diformalkan.`,
 				timer: 2000,
 				showConfirmButton: false,
 				timerProgressBar: true,
@@ -223,6 +235,10 @@ export default function PenugasanPage() {
 	};
 
 	const handleDelete = async (kbmId, infoTugas) => {
+		if (!isViewingActiveYear) {
+			Swal.fire('Mode Arsip', `Tidak dapat menghapus penugasan pada arsip TA ${activeTahunAjar}.`, 'warning');
+			return;
+		}
 		const result = await Swal.fire({
 			title: 'Cabut Wewenang Mengajar?',
 			text: `Wewenang mengampu "${infoTugas.mapel}" di kelas "${infoTugas.kelas}" akan dicabut dari ${infoTugas.nama_guru}.`,
@@ -236,9 +252,11 @@ export default function PenugasanPage() {
 			allowOutsideClick: () => !Swal.isLoading(),
 			preConfirm: async () => {
 				try {
-					const supabase = createClient();
-					const { error } = await supabase.from('guru_kbm').delete().eq('id_kbm', kbmId);
-					if (error) throw error;
+					const res = await fetch(`/api/kbm?id_kbm=${encodeURIComponent(kbmId)}`, {
+						method: 'DELETE',
+					});
+					const resData = await res.json().catch(() => ({}));
+					if (!res.ok) throw new Error(resData?.error || 'Gagal mencabut wewenang');
 					return true;
 				} catch (error) {
 					Swal.showValidationMessage(error.message || 'Gagal mencabut wewenang');
@@ -324,20 +342,23 @@ export default function PenugasanPage() {
 						Penugasan KBM & Rombel
 					</h1>
 					<p className='text-xs sm:text-sm font-medium text-gray-600 mt-1'>
-						Atur relasi kewenangan akses mengajar guru terhadap kelas dan mata pelajaran yang diampu.
+						Atur relasi kewenangan akses mengajar guru untuk TA {activeTahunAjar} (berlaku sama untuk Semester 1 & 2).
 					</p>
 				</div>
 
-				{currentUserRole !== 'Kepala Sekolah' && (
-					<button
-						onClick={openModal}
-						className='neo-btn-primary flex items-center gap-2 text-xs sm:text-sm !py-3 !px-5 whitespace-nowrap shrink-0 self-stretch sm:self-auto justify-center'>
-						<svg className='w-5 h-5' fill='none' stroke='currentColor' viewBox='0 0 24 24' strokeWidth='2.5'>
-							<path strokeLinecap='round' strokeLinejoin='round' d='M12 4v16m8-8H4' />
-						</svg>
-						<span>Tambah Relasi Mengajar</span>
-					</button>
-				)}
+				<div className='flex flex-wrap items-center gap-2.5 shrink-0 self-stretch sm:self-auto'>
+					<AcademicPeriodChip />
+					{currentUserRole !== 'Kepala Sekolah' && (
+						<button
+							onClick={openModal}
+							className='neo-btn-primary flex items-center gap-2 text-xs sm:text-sm !py-3 !px-5 whitespace-nowrap shrink-0 justify-center'>
+							<svg className='w-5 h-5' fill='none' stroke='currentColor' viewBox='0 0 24 24' strokeWidth='2.5'>
+								<path strokeLinecap='round' strokeLinejoin='round' d='M12 4v16m8-8H4' />
+							</svg>
+							<span>Tambah Relasi Mengajar</span>
+						</button>
+					)}
+				</div>
 			</div>
 
 			{/* Stat Highlights Bar */}

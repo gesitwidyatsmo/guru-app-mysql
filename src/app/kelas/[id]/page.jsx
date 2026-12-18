@@ -6,8 +6,10 @@ import Link from 'next/link';
 import Loader from '@/app/components/loading';
 import { ModalAddSiswa } from '@/app/components/ModalAddSiswa';
 import { swalProcess, swalSuccess, swalError, swalConfirmDelete } from '@/lib/swal';
+import { useAcademic } from '@/context/AcademicContext';
 
 export default function KelasDetail() {
+	const { buildPeriodeQuery, isLoading: isAcademicLoading } = useAcademic();
 	const params = useParams();
 	const id = params.id;
 	const router = useRouter();
@@ -65,9 +67,9 @@ export default function KelasDetail() {
 	}, []);
 
 	const fetchKelasData = useCallback(async () => {
-		if (!id) return;
+		if (!id || isAcademicLoading) return;
 		try {
-			const res = await fetch('/api/kelas', { cache: 'no-store' });
+			const res = await fetch(`/api/kelas?${buildPeriodeQuery()}`, { cache: 'no-store' });
 			const data = await res.json();
 			const kelas = data.find((k) => k.id === id);
 			if (kelas) {
@@ -77,13 +79,14 @@ export default function KelasDetail() {
 		} catch (error) {
 			console.error('Gagal ambil data kelas:', error);
 		}
-	}, [id]);
+	}, [id, buildPeriodeQuery, isAcademicLoading]);
 
 	const fetchSiswaData = useCallback(async () => {
-		if (!namaKelas) return;
+		if (!namaKelas || isAcademicLoading) return;
+		const periodeQuery = buildPeriodeQuery();
 		try {
 			// 1. Fetch Siswa
-			const resSiswa = await fetch('/api/siswa', { cache: 'no-store' });
+			const resSiswa = await fetch(`/api/siswa?${periodeQuery}`, { cache: 'no-store' });
 			const dataSiswa = resSiswa.ok ? await resSiswa.json() : [];
 			const siswaListIni = dataSiswa.filter((siswa) => siswa.kelas === namaKelas);
 			const siswaDiKelasIni = siswaListIni.filter((siswa) => siswa.status === 'Aktif');
@@ -91,7 +94,7 @@ export default function KelasDetail() {
 			setSiswaList(siswaListIni);
 
 			// 2. Fetch Poin
-			const resPoin = await fetch(`/api/poin?kelas=${encodeURIComponent(namaKelas)}`, { cache: 'no-store' });
+			const resPoin = await fetch(`/api/poin?kelas=${encodeURIComponent(namaKelas)}&${periodeQuery}`, { cache: 'no-store' });
 			const dataPoin = resPoin.ok ? await resPoin.json() : [];
 			setPoinList(dataPoin);
 		} catch (error) {
@@ -99,7 +102,7 @@ export default function KelasDetail() {
 		} finally {
 			setLoading(false);
 		}
-	}, [namaKelas]);
+	}, [namaKelas, buildPeriodeQuery, isAcademicLoading]);
 
 	useEffect(() => {
 		fetchKelasData();

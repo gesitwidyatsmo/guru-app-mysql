@@ -30,8 +30,28 @@ export async function GET(req) {
 		const status = searchParams.get('status');
 		const jenis = searchParams.get('jenis');
 		const siswa_id = searchParams.get('siswa_id');
+		const tahunAjarId = searchParams.get('tahun_ajar_id');
+		const tahunAjar = searchParams.get('tahun_ajar') || searchParams.get('tahun_ajaran');
+		const semester = searchParams.get('semester');
 
 		const supabase = await createClient();
+		const dbRead = supabaseAdmin || supabase;
+
+		let resolvedTaIds = null;
+		if (tahunAjarId) {
+			resolvedTaIds = [tahunAjarId];
+		} else if (tahunAjar) {
+			const { data: taRows, error: taErr } = await dbRead
+				.from('tahun_ajar')
+				.select('id')
+				.eq('nama', String(tahunAjar).trim());
+			if (!taErr) {
+				resolvedTaIds = (taRows || []).map((r) => r.id).filter(Boolean);
+				if (resolvedTaIds.length === 0) {
+					return NextResponse.json([]);
+				}
+			}
+		}
 
 		let query = supabase
 			.from('kesiswaan_sanksi')
@@ -55,6 +75,15 @@ export async function GET(req) {
 		if (status) query = query.eq('status_penyelesaian', status);
 		if (jenis) query = query.eq('jenis_sanksi', jenis);
 		if (siswa_id) query = query.eq('siswa_id', siswa_id);
+		if (resolvedTaIds && resolvedTaIds.length === 1) {
+			query = query.eq('tahun_ajar_id', resolvedTaIds[0]);
+		} else if (resolvedTaIds && resolvedTaIds.length > 1) {
+			query = query.in('tahun_ajar_id', resolvedTaIds);
+		}
+		if (semester) {
+			const semNum = parseInt(semester, 10);
+			if (!Number.isNaN(semNum)) query = query.eq('semester', semNum);
+		}
 
 		const { data, error } = await query;
 
@@ -103,6 +132,20 @@ export async function POST(req) {
 			);
 		}
 
+		const supabase = await createClient();
+		let resolvedTahunAjarId = tahun_ajar_id || null;
+		let resolvedSemester = semester ? parseInt(semester, 10) : null;
+
+		if (!resolvedTahunAjarId || !resolvedSemester) {
+			const { data: activeTA } = await (supabaseAdmin || supabase)
+				.from('tahun_ajar')
+				.select('id, semester')
+				.eq('is_aktif', true)
+				.maybeSingle();
+			if (!resolvedTahunAjarId) resolvedTahunAjarId = activeTA?.id || null;
+			if (!resolvedSemester) resolvedSemester = activeTA?.semester || 1;
+		}
+
 		const insertPayload = {
 			no_surat: no_surat || generateNoSurat(jenis_sanksi),
 			siswa_id,
@@ -116,11 +159,10 @@ export async function POST(req) {
 			tindak_lanjut: tindak_lanjut || null,
 			diterbitkan_oleh: userId || null,
 			berkas_lampiran: berkas_lampiran || null,
-			tahun_ajar_id: tahun_ajar_id || null,
-			semester: semester ? parseInt(semester, 10) : 1,
+			tahun_ajar_id: resolvedTahunAjarId,
+			semester: resolvedSemester,
 		};
 
-		const supabase = await createClient();
 		const { data, error } = await supabase
 			.from('kesiswaan_sanksi')
 			.insert(insertPayload)

@@ -8,15 +8,20 @@ import {
 	isNonAcademicTask,
 	isValidScore,
 } from '@/lib/penilaianUtils';
-import { verifyGuruTaskPermission } from '@/lib/penilaianClient';
-import { fetchSiswaSafe, getKKTPForMapel } from '@/utils/erapor';
+import { getKKTPForMapel } from '@/utils/erapor';
 import {
 	ACADEMIC_ROLES,
 	getERaporAuth,
 	PRIVILEGED_ROLES,
 	requireERaporRole,
+	verifyTeacherMapelKelasAccess,
 	verifyWaliKelasByNameAccess,
 } from '@/lib/eraporAuth';
+import {
+	fetchOperationalStudentsForKelasPeriod,
+	fetchPeriodKbmAndJadwal,
+	resolveActiveAcademicPeriod,
+} from '@/lib/eraporServerUtils';
 
 const REKAP_READ_ROLES = new Set([...ACADEMIC_ROLES, 'Kesiswaan']);
 
@@ -53,11 +58,19 @@ export async function GET(req) {
 				role,
 				userName,
 				kelasNama: kelas,
+				tahunAjar: tahunAjar || '',
 			});
 
 			if (!isWaliKelasTarget) {
 				if (mapel) {
-					const hasMapelPerm = await verifyGuruTaskPermission(supabase, userId, kelas, mapel);
+					const hasMapelPerm = await verifyTeacherMapelKelasAccess(supabase, {
+						userId,
+						role,
+						kelasNama: kelas,
+						mapelNames: [mapel],
+						tahunAjar: tahunAjar || '',
+						semester,
+					});
 					if (!hasMapelPerm) {
 						return NextResponse.json(
 							{ error: `Akses Ditolak: Anda bukan wali kelas maupun pengampu ${mapel} di kelas ${kelas}.` },
@@ -65,13 +78,16 @@ export async function GET(req) {
 						);
 					}
 				} else {
-					const [kbmRes, jdwRes] = await Promise.all([
-						supabase.from('guru_kbm').select('mapel').eq('id_user', userId).eq('kelas', kelas),
-						supabase.from('jadwal').select('mapel').eq('id_user', userId).eq('kelas', kelas),
-					]);
+					const { kbmRows, jadwalRows } = await fetchPeriodKbmAndJadwal(supabase, {
+						userId,
+						kelas,
+						tahunAjar: tahunAjar || '',
+						semester,
+						selectFields: 'mapel',
+					});
 					const taughtMapels = [
 						...new Set(
-							[...(kbmRes.data || []), ...(jdwRes.data || [])]
+							[...kbmRows, ...jadwalRows]
 								.map((r) => r.mapel)
 								.filter(Boolean)
 						),
@@ -87,9 +103,11 @@ export async function GET(req) {
 			}
 		}
 
-		// 1. Ambil data siswa aktif di kelas (aman bila kolom opsional belum ada)
-		const { data: siswaDiKelas, error: siswaError } = await fetchSiswaSafe(supabase, {
+		// 1. Ambil daftar siswa kelas pada periode ini (aktif atau rekonstruksi historis saat arsip)
+		const { data: siswaDiKelas, error: siswaError } = await fetchOperationalStudentsForKelasPeriod(supabase, {
 			kelasNama: kelas,
+			tahunAjar: tahunAjar || '',
+			semester,
 			columns: ['id', 'nis', 'nisn', 'nama_lengkap', 'kelas', 'nomor_absen'],
 			orderByAbsen: true,
 		});
@@ -180,6 +198,9 @@ export async function GET(req) {
 		}
 
 		// 5. Terapkan Aturan Dua Tingkat terpusat + KKTP dinamis mapel & jenjang
+		const activePeriod = (!tahunAjar || !semester) ? await resolveActiveAcademicPeriod(supabase) : null;
+		const effectiveTa = tahunAjar || activePeriod?.tahunAjar || '2026/2027';
+		const effectiveSem = semester ? parseInt(semester, 10) : (activePeriod?.semester || 1);
 		let kkm = 75;
 		if (mapel) {
 			const { data: mapelRow } = await supabase
@@ -190,16 +211,16 @@ export async function GET(req) {
 			const kktpRes = await getKKTPForMapel(supabase, {
 				mapelId: mapelRow?.id || null,
 				namaKelas: kelas,
-				tahunAjaran: tahunAjar || '2026/2027',
-				semester: semester ? parseInt(semester, 10) : 1,
+				tahunAjaran: effectiveTa,
+				semester: effectiveSem,
 			});
 			if (kktpRes?.kkm) kkm = kktpRes.kkm;
 		} else {
 			const kktpRes = await getKKTPForMapel(supabase, {
 				mapelId: null,
 				namaKelas: kelas,
-				tahunAjaran: tahunAjar || '2026/2027',
-				semester: semester ? parseInt(semester, 10) : 1,
+				tahunAjaran: effectiveTa,
+				semester: effectiveSem,
 			});
 			if (kktpRes?.kkm) kkm = kktpRes.kkm;
 		}

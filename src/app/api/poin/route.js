@@ -1,7 +1,8 @@
 ﻿import { NextResponse } from 'next/server';
 import { createClient } from '@/utils/supabase/server';
 import { supabaseAdmin } from '@/utils/supabase/admin';
-import { getERaporAuth } from '@/lib/eraporAuth';
+import { getERaporAuth, getWaliClassesForUser } from '@/lib/eraporAuth';
+import { fetchOperationalStudentIdsForKelasPeriod, fetchPeriodKbmAndJadwal } from '@/lib/eraporServerUtils';
 
 export const dynamic = 'force-dynamic';
 
@@ -38,8 +39,27 @@ export async function GET(req) {
 		const kelas = searchParams.get('kelas');
 		const siswa_id = searchParams.get('siswa_id');
 		const tipe = searchParams.get('tipe');
-		const tahunAjar = searchParams.get('tahun_ajar');
+		const tahunAjar = searchParams.get('tahun_ajar') || searchParams.get('tahun_ajaran');
 		const semester = searchParams.get('semester');
+
+		let archiveKelasMode = false;
+		let archiveStudentIds = null;
+		if (kelas && tahunAjar) {
+			const archiveInfo = await fetchOperationalStudentIdsForKelasPeriod(db, {
+				kelasNama: kelas,
+				tahunAjar,
+				semester,
+			});
+			if (archiveInfo?.isArchive) {
+				archiveKelasMode = true;
+				archiveStudentIds = archiveInfo.studentIds || [];
+				if (archiveStudentIds.length === 0) {
+					return NextResponse.json([], {
+						headers: { 'Cache-Control': 'no-store, no-cache, must-revalidate, max-age=0' },
+					});
+				}
+			}
+		}
 
 		let query = db.from('poin').select(`
 			id,
@@ -55,14 +75,18 @@ export async function GET(req) {
 			guru:guru_id (
 				nama_lengkap
 			),
-			siswa!inner (
+			siswa${archiveKelasMode ? '' : '!inner'} (
 				kelas
 			)
 		`);
 
 		if (siswa_id) query = query.eq('siswa_id', siswa_id);
 		if (tipe) query = query.eq('tipe', tipe);
-		if (kelas) query = query.eq('siswa.kelas', kelas);
+		if (archiveKelasMode) {
+			query = query.in('siswa_id', archiveStudentIds);
+		} else if (kelas) {
+			query = query.eq('siswa.kelas', kelas);
+		}
 		// Filter Periode Akademik
 		if (tahunAjar) query = query.eq('tahun_ajar', tahunAjar);
 		if (semester) query = query.eq('semester', parseInt(semester));
@@ -88,16 +112,26 @@ export async function GET(req) {
 		}));
 
 		if (role === 'Guru') {
-			const [resKbm, resWali] = await Promise.all([
-				db.from('guru_kbm').select('kelas').eq('id_user', userId),
-				db.from('kelas').select('nama_kelas').eq('id_wali_kelas', userId),
+			const [periodData, waliList] = await Promise.all([
+				fetchPeriodKbmAndJadwal(db, {
+					userId,
+					tahunAjar: tahunAjar || '',
+					semester: semester ? parseInt(semester, 10) : null,
+					selectFields: 'kelas, tahun_ajar, semester',
+				}),
+				getWaliClassesForUser(db, {
+					userId,
+					userName: auth?.userName || '',
+					tahunAjar: tahunAjar || '',
+				}),
 			]);
-			const kbmClasses = resKbm.data ? resKbm.data.map(r => r.kelas) : [];
-			const waliClasses = resWali.data ? resWali.data.map(r => r.nama_kelas) : [];
-			const allowedClasses = [...new Set([...kbmClasses, ...waliClasses])];
+			const kbmClasses = [...(periodData.kbmRows || []), ...(periodData.jadwalRows || [])].map(r => r.kelas);
+			const waliClasses = (waliList || []).map(r => r.nama_kelas || r.kelas);
+			const allowedClasses = [...new Set([...kbmClasses, ...waliClasses].filter(Boolean))];
+			const archiveKelasAllowed = archiveKelasMode && kelas && allowedClasses.includes(kelas);
 
 			result = result.filter(d => {
-				const isAllowedClass = allowedClasses.includes(d._kelas);
+				const isAllowedClass = allowedClasses.includes(d._kelas) || archiveKelasAllowed;
 				const isPembuat = String(d.guru_id) === String(userId);
 				return isAllowedClass || isPembuat;
 			});

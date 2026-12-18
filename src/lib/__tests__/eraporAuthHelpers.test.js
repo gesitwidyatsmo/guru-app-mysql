@@ -333,5 +333,134 @@ describe('eraporAuth helpers', () => {
 				},
 			]);
 		});
+
+		it('mengizinkan mantan Wali Kelas membaca data tahun ajar arsip berdasar riwayat wali_kelas tanpa membuka akses tulis atau tahun aktif', async () => {
+			const archiveHistoryRows = [
+				{
+					id: 'WK-OLD-1',
+					user_id: 'u-lama',
+					id_kelas: 'KLS-1',
+					tahun_ajar_id: 'TA-2025',
+					kelas: {
+						id: 'KLS-1',
+						nama_kelas: 'VII A',
+						id_wali_kelas: 'u-baru',
+						wali_kelas: 'Guru Baru',
+						users: { nama_lengkap: 'Guru Baru' },
+					},
+				},
+			];
+
+			const makeFilterChain = (resolver) => {
+				const filters = [];
+				const chain = {
+					select: jest.fn(() => chain),
+					eq: jest.fn((c, v) => {
+						filters.push(['eq', c, v]);
+						return chain;
+					}),
+					ilike: jest.fn((c, v) => {
+						filters.push(['ilike', c, v]);
+						return chain;
+					}),
+					in: jest.fn((c, v) => {
+						filters.push(['in', c, v]);
+						return chain;
+					}),
+					limit: jest.fn(() => chain),
+					maybeSingle: jest.fn(async () => resolver(filters)),
+					then: (resolve, reject) => Promise.resolve(resolver(filters)).then(resolve, reject),
+				};
+				return chain;
+			};
+
+			const supa = {
+				from: jest.fn((tbl) =>
+					makeFilterChain((filters) => {
+						const findVal = (col) => filters.find(([, c]) => c === col)?.[2];
+						if (tbl === 'tahun_ajar') {
+							const nama = findVal('nama');
+							if (nama === '2025/2026') {
+								return { data: [{ id: 'TA-2025', nama: '2025/2026', is_aktif: false }] };
+							}
+							return { data: [{ id: 'TA-2026', nama: '2026/2027', is_aktif: true }] };
+						}
+						if (tbl === 'wali_kelas') {
+							const taIn = findVal('tahun_ajar_id');
+							const uid = findVal('user_id');
+							const cid = findVal('id_kelas');
+							if (Array.isArray(taIn)) {
+								const filtered = archiveHistoryRows.filter(
+									(r) =>
+										taIn.includes(r.tahun_ajar_id) &&
+										(!uid || r.user_id === uid) &&
+										(!cid || r.id_kelas === cid)
+								);
+								return { data: filtered };
+							}
+							return { data: [] };
+						}
+						if (tbl === 'kelas') {
+							const singleId = findVal('id');
+							const kls = {
+								id: 'KLS-1',
+								nama_kelas: 'VII A',
+								id_wali_kelas: 'u-baru',
+								wali_kelas: 'Guru Baru',
+								users: { nama_lengkap: 'Guru Baru' },
+							};
+							if (singleId) return { data: kls };
+							return { data: findVal('id_wali_kelas') === 'u-baru' ? [kls] : [] };
+						}
+						return { data: null };
+					})
+				),
+			};
+
+			const oldTeacherArchiveClasses = await getWaliClassesForUser(supa, {
+				userId: 'u-lama',
+				userName: 'Guru Lama',
+				tahunAjar: '2025/2026',
+			});
+			expect(oldTeacherArchiveClasses).toHaveLength(1);
+			expect(oldTeacherArchiveClasses[0].id).toBe('KLS-1');
+
+			const oldTeacherActiveClasses = await getWaliClassesForUser(supa, {
+				userId: 'u-lama',
+				userName: 'Guru Lama',
+				tahunAjar: '2026/2027',
+			});
+			expect(oldTeacherActiveClasses).toEqual([]);
+
+			await expect(
+				verifyWaliKelasAccess(supa, {
+					userId: 'u-lama',
+					role: 'Wali Kelas',
+					kelasId: 'KLS-1',
+					tahunAjar: '2025/2026',
+					forWrite: false,
+				})
+			).resolves.toBe(true);
+
+			await expect(
+				verifyWaliKelasAccess(supa, {
+					userId: 'u-baru',
+					role: 'Wali Kelas',
+					kelasId: 'KLS-1',
+					tahunAjar: '2025/2026',
+					forWrite: false,
+				})
+			).resolves.toBe(false);
+
+			await expect(
+				verifyWaliKelasAccess(supa, {
+					userId: 'u-lama',
+					role: 'Wali Kelas',
+					kelasId: 'KLS-1',
+					tahunAjar: '2025/2026',
+					forWrite: true,
+				})
+			).resolves.toBe(false);
+		});
 	});
 });

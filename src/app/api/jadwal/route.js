@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { createClient } from '@/utils/supabase/server';
+import { resolveActiveAcademicPeriod } from '@/lib/eraporServerUtils';
 
 export const dynamic = 'force-dynamic';
 
@@ -17,11 +18,16 @@ export async function GET(req) {
 
 		const supabase = await createClient();
 		const { searchParams } = new URL(req.url);
-		const tahunAjar = searchParams.get('tahun_ajar');
-		const semester = searchParams.get('semester');
+		const showAll = searchParams.get('all') === 'true';
+		let tahunAjar = searchParams.get('tahun_ajar') || searchParams.get('tahun_ajaran') || '';
 		const targetUserId = searchParams.get('id_user');
 		const filterKelas = searchParams.get('kelas');
 		const isManager = role === 'Kurikulum' || role === 'Kepala Sekolah' || role === 'Admin';
+
+		if (!showAll && !tahunAjar) {
+			const active = await resolveActiveAcademicPeriod(supabase);
+			tahunAjar = active.tahunAjar;
+		}
 		
 		let jadwalQuery = supabase
 			.from('jadwal')
@@ -36,8 +42,8 @@ export async function GET(req) {
 		}
 
 		if (filterKelas) jadwalQuery = jadwalQuery.eq('kelas', filterKelas);
-		if (tahunAjar) jadwalQuery = jadwalQuery.eq('tahun_ajar', tahunAjar);
-		if (semester) jadwalQuery = jadwalQuery.eq('semester', parseInt(semester));
+		// Pembatas jadwal hanya tahun_ajar (berlaku sama untuk Semester 1 & 2)
+		if (!showAll && tahunAjar) jadwalQuery = jadwalQuery.eq('tahun_ajar', tahunAjar);
 
 		const { data: jadwalArray, error } = await jadwalQuery;
 
@@ -67,6 +73,7 @@ export async function POST(req) {
 
 		const supabase = await createClient();
 		const isManager = role === 'Kurikulum' || role === 'Admin';
+		const active = await resolveActiveAcademicPeriod(supabase);
 
 		const rowsToInsert = items.map((item, idx) => {
 			const targetUser = isManager && item.id_user ? item.id_user : userId;
@@ -79,8 +86,9 @@ export async function POST(req) {
 				jam_ke: item.jam_ke || '',
 				jam_mulai: item.jam_mulai,
 				jam_selesai: item.jam_selesai,
-				tahun_ajar: item.tahun_ajar || '2026/2027',
-				semester: item.semester ? parseInt(item.semester) : 1,
+				tahun_ajar: item.tahun_ajar || active.tahunAjar || '2026/2027',
+				// Kolom semester tetap diisi 1 untuk kompatibilitas DB, namun jadwal dibatasi per tahun_ajar saja
+				semester: 1,
 			};
 		});
 

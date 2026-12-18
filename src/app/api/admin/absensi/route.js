@@ -58,6 +58,8 @@ async function getAllJournals(filter = {}) {
 		if (filter.kelas && filter.kelas !== 'all' && filter.kelas !== 'Semua') q = q.eq('kelas', filter.kelas);
 		if (filter.mapel && filter.mapel !== 'all' && filter.mapel !== 'Semua') q = q.eq('mapel', filter.mapel);
 		if (filter.guruId && filter.guruId !== 'all' && filter.guruId !== 'Semua') q = q.eq('guru_id', filter.guruId);
+		if (filter.tahunAjar) q = q.eq('tahun_ajar', filter.tahunAjar);
+		if (filter.semester) q = q.eq('semester', parseInt(filter.semester, 10));
 
 		const { data, error } = await q;
 		if (error) {
@@ -101,6 +103,8 @@ async function getAllSessions(selectStr, filter = {}) {
 		if (filter.kelas && filter.kelas !== 'all' && filter.kelas !== 'Semua') q = q.eq('kelas', filter.kelas);
 		if (filter.mapel && filter.mapel !== 'all' && filter.mapel !== 'Semua') q = q.eq('mapel', filter.mapel);
 		if (filter.guruId && filter.guruId !== 'all' && filter.guruId !== 'Semua') q = q.eq('guru_id', filter.guruId);
+		if (filter.tahunAjar) q = q.eq('tahun_ajar', filter.tahunAjar);
+		if (filter.semester) q = q.eq('semester', parseInt(filter.semester, 10));
 		if (filter.tanggal) q = q.eq('tanggal', filter.tanggal);
 		if (filter.startDate) q = q.gte('tanggal', filter.startDate);
 		else if (defaultStartDate) q = q.gte('tanggal', defaultStartDate);
@@ -185,6 +189,15 @@ export async function GET(req) {
 			let jadwalQuery = supabaseAdmin.from('jadwal').select('id_user, kelas, mapel');
 			let absQuery = supabaseAdmin.from('absensi_mapel').select('guru_id, kelas, mapel').limit(1500);
 
+			if (tahunAjar) {
+				kbmQuery = kbmQuery.eq('tahun_ajar', tahunAjar);
+				jadwalQuery = jadwalQuery.eq('tahun_ajar', tahunAjar);
+				absQuery = absQuery.eq('tahun_ajar', tahunAjar);
+			}
+			if (semester) {
+				absQuery = absQuery.eq('semester', parseInt(semester, 10));
+			}
+
 			if (targetGuruId) {
 				kbmQuery = kbmQuery.eq('id_user', targetGuruId);
 				jadwalQuery = jadwalQuery.eq('id_user', targetGuruId);
@@ -225,6 +238,8 @@ export async function GET(req) {
 			const radarFilter = {};
 			if (tanggal) radarFilter.tanggal = tanggal;
 			if (kelas && kelas !== 'all' && kelas !== 'Semua') radarFilter.kelas = kelas;
+			if (tahunAjar) radarFilter.tahunAjar = tahunAjar;
+			if (semester) radarFilter.semester = semester;
 			if (allHistory) radarFilter.allHistory = true;
 
 			const radarSelect = `
@@ -356,6 +371,8 @@ export async function GET(req) {
 		if (startDate) journalFilter.startDate = startDate;
 		if (endDate) journalFilter.endDate = endDate;
 		if (kelas && kelas !== 'all' && kelas !== 'Semua') journalFilter.kelas = kelas;
+		if (tahunAjar) journalFilter.tahunAjar = tahunAjar;
+		if (semester) journalFilter.semester = semester;
 		if (allHistory) journalFilter.allHistory = true;
 
 		const [sessions, journals] = await Promise.all([

@@ -32,7 +32,9 @@ export const MAPEL_DISPLAY_NAMES = {
 
 export default function KurikulumMapelPage() {
 	const { role } = useKurikulumAuth();
-	const { tahunAjarAktif, semesterAktif } = useAcademic();
+	const { tahunAjar, semester, tahunAjarAktif, semesterAktif, isLoading: isAcademicLoading } = useAcademic();
+	const activeTahunAjar = tahunAjar || tahunAjarAktif || '2026/2027';
+	const activeSemester = semester || semesterAktif || 1;
 
 	const [mapelList, setMapelList] = useState([]);
 	const [kktpList, setKktpList] = useState([]);
@@ -65,7 +67,7 @@ export default function KurikulumMapelPage() {
 			setLoading(true);
 			const [resMapel, resKktp, resKelas, prof] = await Promise.all([
 				fetch('/api/mapel?all=true', { cache: 'no-store' }),
-				fetch('/api/kktp', { cache: 'no-store' }),
+				fetch(`/api/kktp?tahun_ajar=${encodeURIComponent(activeTahunAjar)}&semester=${activeSemester}`, { cache: 'no-store' }),
 				fetch('/api/kelas?all=true', { cache: 'no-store' }).catch(() => ({ ok: false })),
 				fetchSchoolProfile().catch(() => DEFAULT_PROFIL_SEKOLAH),
 			]);
@@ -88,8 +90,10 @@ export default function KurikulumMapelPage() {
 	};
 
 	useEffect(() => {
-		fetchAllData();
-	}, []);
+		if (!isAcademicLoading) {
+			fetchAllData();
+		}
+	}, [activeTahunAjar, activeSemester, isAcademicLoading]);
 
 	// Konfigurasi jenjang otomatis (SMP: 7,8,9 / VII,VIII,IX | SMA: 10,11,12 / X,XI,XII)
 	const jenjangConfig = useMemo(
@@ -296,8 +300,8 @@ export default function KurikulumMapelPage() {
 					tingkat_kelas: roman,
 					nilai_kktp: !isNaN(parseFloat(rawVal)) ? parseFloat(rawVal) : null,
 					keterangan: rawVal,
-					tahun_ajar_id: tahunAjarAktif || '2026/2027',
-					semester: semesterAktif ? parseInt(semesterAktif) : 1,
+					tahun_ajar_id: activeTahunAjar,
+					semester: parseInt(activeSemester, 10) || 1,
 				};
 			});
 
@@ -485,7 +489,7 @@ export default function KurikulumMapelPage() {
 			doc.setFont('helvetica', 'normal');
 			doc.setFontSize(8.5);
 			doc.text(
-				`Tahun Ajaran: ${tahunAjarAktif || '2026/2027'} | Semester: ${semesterAktif || 1} | Satuan Pendidikan: ${schoolNameDisplay}`,
+				`Tahun Ajaran: ${activeTahunAjar} | Semester: ${activeSemester} | Satuan Pendidikan: ${schoolNameDisplay}`,
 				105,
 				59,
 				{ align: 'center' }
@@ -644,11 +648,11 @@ export default function KurikulumMapelPage() {
 							<span>📋</span> Matriks Ambang Batas KBM ({filteredMapel.length} Mata Pelajaran)
 						</h2>
 						<p className='text-xs font-bold text-gray-500 mt-0.5'>
-							Kriteria Ketercapaian Tujuan Pembelajaran (KKTP) per jenjang kelas TA {tahunAjarAktif || '2026/2027'}
+							Kriteria Ketercapaian Tujuan Pembelajaran (KKTP) per jenjang kelas TA {activeTahunAjar}
 						</p>
 					</div>
 					<span className='text-xs font-black px-2.5 py-1 bg-yellow-200 border border-black rounded-lg'>
-						Semester {semesterAktif || 1}
+						Semester {activeSemester}
 					</span>
 				</div>
 

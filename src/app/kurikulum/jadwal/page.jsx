@@ -47,7 +47,9 @@ const formatTimeValue = (val, defaultVal = '07:30') => {
 
 export default function KurikulumMasterJadwalPage() {
 	const { role } = useKurikulumAuth();
-	const { tahunAjarAktif, semesterAktif } = useAcademic();
+	const { tahunAjar, tahunAjarAktif, isLoading: isAcademicLoading } = useAcademic();
+	const isViewingActiveYear = !tahunAjarAktif || (tahunAjar || tahunAjarAktif || '2026/2027') === tahunAjarAktif;
+	const activeTahunAjar = tahunAjar || tahunAjarAktif || '2026/2027';
 
 	const [jadwalList, setJadwalList] = useState([]);
 	const [guruList, setGuruList] = useState([]);
@@ -94,6 +96,7 @@ export default function KurikulumMasterJadwalPage() {
 				supabase
 					.from('jadwal')
 					.select('*, users:id_user(nama_lengkap, username)')
+					.eq('tahun_ajar', activeTahunAjar)
 					.order('jam_mulai', { ascending: true }),
 				supabase
 					.from('users')
@@ -102,7 +105,7 @@ export default function KurikulumMasterJadwalPage() {
 					.order('nama_lengkap', { ascending: true }),
 				supabase.from('kelas').select('id, nama_kelas').order('nama_kelas', { ascending: true }),
 				supabase.from('mapel').select('id, mapel').order('mapel', { ascending: true }),
-				supabase.from('guru_kbm').select('id_user, kelas, mapel'),
+				supabase.from('guru_kbm').select('id_user, kelas, mapel').eq('tahun_ajar', activeTahunAjar),
 				fetch('/api/settings?key=profil_sekolah', { cache: 'no-store' }).catch(() => ({ ok: false })),
 			]);
 
@@ -127,8 +130,10 @@ export default function KurikulumMasterJadwalPage() {
 	};
 
 	useEffect(() => {
-		fetchAllData();
-	}, []);
+		if (!isAcademicLoading) {
+			fetchAllData();
+		}
+	}, [activeTahunAjar, isAcademicLoading]);
 
 	// ---------------------------------------------------------------------------
 	// Collision / Bentrok Detector:
@@ -250,8 +255,7 @@ export default function KurikulumMasterJadwalPage() {
 				'Mata Pelajaran': slot.mapel,
 				'Nama Guru': slot.users?.nama_lengkap || 'Akun Guru',
 				'Username Guru': slot.users?.username || '-',
-				'Tahun Ajaran': slot.tahun_ajar || tahunAjarAktif || '2026/2027',
-				Semester: slot.semester || semesterAktif || 1,
+				'Tahun Ajaran': slot.tahun_ajar || activeTahunAjar,
 			}));
 
 			const ws = XLSX.utils.json_to_sheet(exportRows);
@@ -272,7 +276,7 @@ export default function KurikulumMasterJadwalPage() {
 			const wb = XLSX.utils.book_new();
 			XLSX.utils.book_append_sheet(wb, ws, 'Master_Jadwal_KBM');
 
-			const fileName = `Master_Jadwal_KBM_${(tahunAjarAktif || '2026-2027').replace('/', '-')}_Sem${semesterAktif || 1}.xlsx`;
+			const fileName = `Master_Jadwal_KBM_${activeTahunAjar.replace('/', '-')}.xlsx`;
 			XLSX.writeFile(wb, fileName);
 
 			Swal.fire('Berhasil!', `Data jadwal (${filteredJadwal.length} sesi) berhasil diekspor.`, 'success');
@@ -312,7 +316,7 @@ export default function KurikulumMasterJadwalPage() {
 
 			const hariLabel = selectedHari === 'all' ? 'Semua Hari' : `Hari: ${selectedHari}`;
 			doc.text(
-				`Tahun Ajaran: ${tahunAjarAktif || '2026/2027'} | Semester: ${semesterAktif || 1} | ${targetLabel} | ${hariLabel}`,
+				`Tahun Ajaran: ${activeTahunAjar} (Berlaku Sem 1 & 2) | ${targetLabel} | ${hariLabel}`,
 				148,
 				54,
 				{ align: 'center' }
@@ -352,7 +356,7 @@ export default function KurikulumMasterJadwalPage() {
 				doc.text(`( ......................................... )`, 215, finalY + 34);
 			}
 
-			const fileName = `Master_Jadwal_KBM_${(tahunAjarAktif || '2026-2027').replace('/', '-')}_Sem${semesterAktif || 1}.pdf`;
+			const fileName = `Master_Jadwal_KBM_${activeTahunAjar.replace('/', '-')}.pdf`;
 			doc.save(fileName);
 			Swal.fire('Berhasil!', `Dokumen matriks jadwal PDF (${filteredJadwal.length} sesi) berhasil diunduh.`, 'success');
 		} catch (err) {
@@ -735,8 +739,7 @@ export default function KurikulumMasterJadwalPage() {
 					jam_ke: r.jam_ke || '',
 					jam_mulai: r.jam_mulai,
 					jam_selesai: r.jam_selesai,
-					tahun_ajar: tahunAjarAktif || '2026/2027',
-					semester: semesterAktif ? parseInt(semesterAktif) : 1,
+					tahun_ajar: activeTahunAjar,
 				}));
 
 				const res = await fetch('/api/jadwal', {
@@ -783,6 +786,7 @@ export default function KurikulumMasterJadwalPage() {
 	// Submit Slot Jadwal Satuan (Modal Manual)
 	const handleSubmit = async (e) => {
 		e.preventDefault();
+		if (!isViewingActiveYear) { Swal.fire('Mode Arsip Tahun Ajar', `Pindah ke Tahun Ajar Aktif (${tahunAjarAktif}) untuk mengubah jadwal.`, 'warning'); return; }
 		try {
 			setIsSaving(true);
 			const method = isEditMode ? 'PUT' : 'POST';
@@ -790,8 +794,7 @@ export default function KurikulumMasterJadwalPage() {
 				? { ...formData, id: editId }
 				: {
 						...formData,
-						tahun_ajar: tahunAjarAktif || '2026/2027',
-						semester: semesterAktif ? parseInt(semesterAktif) : 1,
+						tahun_ajar: activeTahunAjar,
 				  };
 
 			const res = await fetch('/api/jadwal', {
@@ -1083,7 +1086,7 @@ export default function KurikulumMasterJadwalPage() {
 						<span>📋</span> Matriks Jadwal ({filteredJadwal.length} Sesi Terjadwal)
 					</h2>
 					<span className='text-xs font-bold text-gray-500'>
-						Menampilkan jadwal aktif TA {tahunAjarAktif || '2026/2027'} (Sem {semesterAktif || 1})
+						Menampilkan jadwal TA {activeTahunAjar} (Berlaku Sem 1 &amp; 2)
 					</span>
 				</div>
 

@@ -25,6 +25,8 @@ export async function GET(req) {
 		const mapel = searchParams.get('mapel');
 		const bulan = searchParams.get('bulan');
 		const tahun = searchParams.get('tahun');
+		const tahunAjar = searchParams.get('tahun_ajar') || searchParams.get('tahun_ajaran') || '';
+		const semester = searchParams.get('semester');
 
 		if (!siswa_id) {
 			return NextResponse.json({ error: 'Parameter siswa_id wajib' }, { status: 400 });
@@ -82,6 +84,11 @@ export async function GET(req) {
 
 		if (kelas) query = query.eq('absensi_mapel.kelas', kelas);
 		if (mapel) query = query.eq('absensi_mapel.mapel', mapel);
+		if (tahunAjar) query = query.eq('absensi_mapel.tahun_ajar', tahunAjar);
+		if (semester) {
+			const semNum = parseInt(semester, 10);
+			if (!Number.isNaN(semNum)) query = query.eq('absensi_mapel.semester', semNum);
+		}
 
 		if (bulan && tahun) {
 			const b = parseInt(bulan, 10);

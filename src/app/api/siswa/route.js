@@ -97,7 +97,7 @@ export async function GET(req) {
 					userId,
 					selectFields: 'kelas, tahun_ajar, semester',
 				}),
-				getWaliClassesForUser(db, { userId, userName: auth.userName }),
+				getWaliClassesForUser(db, { userId, userName: auth.userName, tahunAjar: tahunAjarParam }),
 			]);
 
 			const kbmClasses = periodData.kbmRows.map((r) => r.kelas).filter(Boolean);

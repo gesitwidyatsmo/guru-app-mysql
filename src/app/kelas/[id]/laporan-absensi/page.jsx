@@ -19,6 +19,7 @@ import { createClient } from '@/utils/supabase/client';
 import { normStatus, isJumatOrLibur } from '@/lib/absensiUtils';
 import { fetchSchoolProfile, DEFAULT_PROFIL_SEKOLAH } from '@/lib/pdfKopSurat';
 import { useAcademic } from '@/context/AcademicContext';
+import AcademicPeriodChip from '@/app/components/AcademicPeriodChip';
 import Loader from '@/app/components/loading';
 
 const bulanOptions = [
@@ -42,7 +43,13 @@ export default function LaporanAbsensiPage() {
 	const router = useRouter();
 	const id = params?.id;
 
-	const { tahunAjar = '2026/2027', semester = 1 } = useAcademic() || {};
+	const {
+		tahunAjar,
+		semester,
+		buildPeriodeQuery,
+		isViewingActive,
+		isLoading: academicLoading,
+	} = useAcademic();
 
 	const [namaKelas, setNamaKelas] = useState('');
 	const [waliKelasName, setWaliKelasName] = useState('');
@@ -58,6 +65,29 @@ export default function LaporanAbsensiPage() {
 	const [error, setError] = useState(null);
 	const [searchQuery, setSearchQuery] = useState('');
 	const [tampilanStyle, setTampilanStyle] = useState('jumlah'); // 'jumlah' | 'persentase'
+
+	const tahunOptions = useMemo(() => {
+		const cur = new Date().getFullYear();
+		const years = new Set([cur - 1, cur, cur + 1]);
+		const match = String(tahunAjar || '').match(/(\d{4})\s*\/\s*(\d{4})/);
+		if (match) {
+			years.add(Number(match[1]));
+			years.add(Number(match[2]));
+		}
+		if (selectedTahun) years.add(Number(selectedTahun));
+		return [...years].filter((y) => Number.isFinite(y) && y > 2000).sort((a, b) => a - b);
+	}, [tahunAjar, selectedTahun]);
+
+	useEffect(() => {
+		if (academicLoading) return;
+		const match = String(tahunAjar || '').match(/(\d{4})\s*\/\s*(\d{4})/);
+		if (!match) return;
+		const targetYear = Number(semester) === 2 ? match[2] : match[1];
+		if (!isViewingActive) {
+			setSelectedTahun(String(targetYear));
+			setSelectedBulan('all');
+		}
+	}, [academicLoading, isViewingActive, tahunAjar, semester]);
 
 	// 1. Fetch Informasi Profil Sekolah
 	useEffect(() => {
@@ -103,13 +133,15 @@ export default function LaporanAbsensiPage() {
 
 	// 3. Fetch Rekap Absensi
 	const fetchRekap = useCallback(async () => {
-		if (!namaKelas || !selectedBulan) return;
+		if (!namaKelas || !selectedBulan || academicLoading) return;
 
 		setLoading(true);
 		setError(null);
 		try {
+			const periodeQuery = buildPeriodeQuery();
 			const res = await fetch(
-				`/api/absensi/rekap?kelas=${encodeURIComponent(namaKelas)}&bulan=${selectedBulan}&tahun=${selectedTahun}`
+				`/api/absensi/rekap?kelas=${encodeURIComponent(namaKelas)}&bulan=${selectedBulan}&tahun=${selectedTahun}&${periodeQuery}`,
+				{ cache: 'no-store' }
 			);
 			const data = await res.json();
 			if (!res.ok) {
@@ -123,7 +155,7 @@ export default function LaporanAbsensiPage() {
 		} finally {
 			setLoading(false);
 		}
-	}, [namaKelas, selectedBulan, selectedTahun]);
+	}, [namaKelas, selectedBulan, selectedTahun, academicLoading, buildPeriodeQuery]);
 
 	// Otomatis fetch saat kelas atau bulan berubah
 	useEffect(() => {
@@ -296,7 +328,8 @@ export default function LaporanAbsensiPage() {
 						</div>
 					</div>
 
-					<div className='flex items-center gap-2'>
+					<div className='flex flex-wrap items-center gap-2'>
+						<AcademicPeriodChip />
 						<Link
 							href={`/kelas/${id}/riwayat-absensi`}
 							className='px-3.5 py-2 bg-white hover:bg-yellow-200 border-[2px] border-black rounded-xl text-xs font-black uppercase shadow-[2px_2px_0px_0px_#0D0D0D] transition-all flex items-center gap-1.5 active:translate-x-0.5 active:translate-y-0.5'>
@@ -370,7 +403,7 @@ export default function LaporanAbsensiPage() {
 									value={selectedTahun}
 									onChange={(e) => setSelectedTahun(e.target.value)}
 									className='px-3 py-2 bg-[#FFFDF0] border-[2px] border-[#0D0D0D] font-black text-xs rounded-xl shadow-[2px_2px_0px_0px_#0D0D0D] outline-none cursor-pointer'>
-									{[2025, 2026, 2027].map((yr) => (
+									{tahunOptions.map((yr) => (
 										<option key={yr} value={String(yr)}>
 											{yr}
 										</option>

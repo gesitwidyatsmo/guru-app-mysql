@@ -52,13 +52,23 @@ async function syncWaliKelasTable(db, { kelasId, newWaliId }) {
 	try {
 		if (!kelasId) return;
 
-		// Hapus penugasan aktif lama untuk kelas ini agar tidak menabrak UNIQUE(user_id, tahun_ajar_id, is_active)
+		const { data: activeTA } = await db
+			.from('tahun_ajar')
+			.select('id')
+			.eq('is_aktif', true)
+			.maybeSingle();
+
+		// Hapus penugasan aktif hanya pada tahun ajaran berjalan agar riwayat wali_kelas
+		// pada tahun-tahun sebelumnya tetap tersimpan.
 		let deleteQuery = db
 			.from('wali_kelas')
 			.delete()
 			.eq('id_kelas', kelasId)
 			.eq('is_active', true);
 
+		if (activeTA?.id) {
+			deleteQuery = deleteQuery.eq('tahun_ajar_id', activeTA.id);
+		}
 		if (newWaliId) {
 			deleteQuery = deleteQuery.neq('user_id', newWaliId);
 		}
@@ -66,21 +76,20 @@ async function syncWaliKelasTable(db, { kelasId, newWaliId }) {
 
 		if (!newWaliId) return;
 
-		const { data: existingActive } = await db
+		let existQuery = db
 			.from('wali_kelas')
 			.select('id')
 			.eq('id_kelas', kelasId)
 			.eq('user_id', newWaliId)
-			.eq('is_active', true)
-			.maybeSingle();
+			.eq('is_active', true);
+
+		if (activeTA?.id) {
+			existQuery = existQuery.eq('tahun_ajar_id', activeTA.id);
+		}
+
+		const { data: existingActive } = await existQuery.maybeSingle();
 
 		if (existingActive) return;
-
-		const { data: activeTA } = await db
-			.from('tahun_ajar')
-			.select('id')
-			.eq('is_aktif', true)
-			.maybeSingle();
 
 		await db.from('wali_kelas').insert([
 			{
@@ -137,13 +146,17 @@ export async function GET(request) {
 		if (!isAuthenticated) {
 			// Akses publik tanpa login hanya untuk daftar nama kelas di portal tugas (/soal?all=true)
 			allowedClasses = showAll ? null : [];
-		} else if (showAll || PRIVILEGED_ROLES.has(role) || role === 'Kesiswaan') {
+		} else if (showAll || PRIVILEGED_ROLES.has(role) || role === 'Kesiswaan' || role === 'Bendahara') {
 			allowedClasses = null; // Ambil semua
 		} else if ((role === 'Guru' || role === 'Wali Kelas') && userId) {
 			if (onlyWali) {
 				// Khusus menu Wali Kelas ERapor (Presensi, Ekskul, Leger, Cetak):
 				// HANYA kelas binaan tempat guru bertindak sebagai WALI KELAS
-				const waliClasses = await getWaliClassesForUser(db, { userId, userName: auth.userName });
+				const waliClasses = await getWaliClassesForUser(db, {
+					userId,
+					userName: auth.userName,
+					tahunAjar: tahunAjarParam,
+				});
 				allowedClasses = waliClasses.map((k) => k.nama_kelas).filter(Boolean);
 			} else if (onlyKbm) {
 				// Khusus KBM/ERapor: Hanya kelas tempat guru mengajar sesuai periode (gabungan guru_kbm & jadwal)
@@ -165,7 +178,13 @@ export async function GET(request) {
 						mapel: mapelParam || '',
 						selectFields: 'kelas, tahun_ajar, semester',
 					}),
-					mapelParam ? Promise.resolve([]) : getWaliClassesForUser(db, { userId, userName: auth.userName }),
+					mapelParam
+						? Promise.resolve([])
+						: getWaliClassesForUser(db, {
+								userId,
+								userName: auth.userName,
+								tahunAjar: tahunAjarParam,
+							}),
 				]);
 
 				const kbmClasses = [...periodData.kbmRows, ...periodData.jadwalRows].map((r) => r.kelas).filter(Boolean);
@@ -199,6 +218,56 @@ export async function GET(request) {
 			return NextResponse.json({ error: error.message }, { status: 500 });
 		}
 
+		// Jika diminta untuk tahun ajaran arsip (non-aktif), utamakan data historis wali kelas
+		// dari tabel `wali_kelas` agar komponen berbasis rombel (mis. Bendahara/Admin) akurat.
+		const archiveWaliByKelasId = new Map();
+		if (isAuthenticated && tahunAjarParam && (data || []).length > 0) {
+			try {
+				const { data: taRows } = await db
+					.from('tahun_ajar')
+					.select('id, nama, is_aktif')
+					.eq('nama', String(tahunAjarParam).trim());
+				const taList = Array.isArray(taRows) ? taRows : taRows ? [taRows] : [];
+				if (taList.length > 0 && !taList.some((r) => Boolean(r?.is_aktif))) {
+					const archiveTaIds = taList.map((r) => r.id).filter(Boolean);
+					const kelasIds = data.map((k) => k.id).filter(Boolean);
+					if (archiveTaIds.length > 0 && kelasIds.length > 0) {
+						const { data: wkRows } = await db
+							.from('wali_kelas')
+							.select('id_kelas, user_id, users(nama_lengkap)')
+							.in('tahun_ajar_id', archiveTaIds)
+							.in('id_kelas', kelasIds);
+						const missingUserIds = [
+							...new Set(
+								(wkRows || [])
+									.filter((r) => r?.user_id && !r?.users?.nama_lengkap)
+									.map((r) => r.user_id)
+							),
+						];
+						const userNameMap = new Map();
+						if (missingUserIds.length > 0) {
+							const { data: userRows } = await db
+								.from('users')
+								.select('id_user, nama_lengkap')
+								.in('id_user', missingUserIds);
+							(userRows || []).forEach((u) => {
+								if (u?.id_user) userNameMap.set(u.id_user, u.nama_lengkap);
+							});
+						}
+						(wkRows || []).forEach((r) => {
+							if (!r?.id_kelas || !r?.user_id) return;
+							archiveWaliByKelasId.set(r.id_kelas, {
+								id_wali_kelas: r.user_id,
+								wali_kelas: r.users?.nama_lengkap || userNameMap.get(r.user_id) || 'Belum ditentukan',
+							});
+						});
+					}
+				}
+			} catch {
+				// Abaikan bila tabel wali_kelas/tahun_ajar belum tersedia pada mock minimal
+			}
+		}
+
 		const formattedData = (data || []).map((item) => {
 			if (!isAuthenticated) {
 				return {
@@ -207,12 +276,13 @@ export async function GET(request) {
 					nama_kelas: item.nama_kelas,
 				};
 			}
+			const archiveWali = archiveWaliByKelasId.get(item.id);
 			return {
 				id: item.id,
 				kelas: item.nama_kelas,
 				nama_kelas: item.nama_kelas,
-				id_wali_kelas: item.id_wali_kelas,
-				wali_kelas: item.users ? item.users.nama_lengkap : 'Belum ditentukan',
+				id_wali_kelas: archiveWali ? archiveWali.id_wali_kelas : item.id_wali_kelas,
+				wali_kelas: archiveWali ? archiveWali.wali_kelas : item.users ? item.users.nama_lengkap : 'Belum ditentukan',
 			};
 		});
 

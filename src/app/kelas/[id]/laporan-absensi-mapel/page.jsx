@@ -5,6 +5,7 @@ import * as XLSX from 'xlsx';
 import { useParams, useRouter } from 'next/navigation';
 import Swal from 'sweetalert2';
 import { createClient } from '@/utils/supabase/client';
+import { useAcademic } from '@/context/AcademicContext';
 
 export const normStatus = (val) => {
 	const s = String(val || '').trim().toLowerCase();
@@ -16,6 +17,9 @@ export const normStatus = (val) => {
 };
 
 export default function LaporanAbsensiMapelPage() {
+	const { tahunAjar, semester, tahunAjarAktif, semesterAktif } = useAcademic();
+	const activeTahunAjar = tahunAjar || tahunAjarAktif || '';
+	const activeSemester = semester || semesterAktif || 1;
 	const params = useParams();
 	const router = useRouter();
 	const { id } = params;
@@ -248,6 +252,8 @@ export default function LaporanAbsensiMapelPage() {
 
 			// 2. Ambil data absensi mapel (sesi)
 			let querySesi = supabase.from('absensi_mapel').select('sesi_id, tanggal').eq('kelas', namaKelas).eq('mapel', selectedMapel);
+			if (activeTahunAjar) querySesi = querySesi.eq('tahun_ajar', activeTahunAjar);
+			if (activeSemester) querySesi = querySesi.eq('semester', Number(activeSemester));
 
 			if (currentUser?.role === 'Guru' && !isWaliKelas) {
 				querySesi = querySesi.eq('guru_id', currentUser.id);

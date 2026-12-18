@@ -5,9 +5,12 @@ import Link from 'next/link';
 import Loader from '../../components/loading';
 import Swal from 'sweetalert2';
 import { useAdminAuth } from '../AdminLayoutClient';
+import { useAcademic } from '@/context/AcademicContext';
 
 export default function AdminMapelPage() {
 	const { role: authRole } = useAdminAuth();
+	const { tahunAjar, tahunAjarAktif, isLoading: academicLoading } = useAcademic();
+	const activeTahunAjar = tahunAjar || tahunAjarAktif || '';
 	const [mapelList, setMapelList] = useState([]);
 	const [kbmList, setKbmList] = useState([]);
 	const [loading, setLoading] = useState(true);
@@ -35,9 +38,12 @@ export default function AdminMapelPage() {
 	const loadData = async () => {
 		try {
 			setLoading(true);
+			const kbmUrl = activeTahunAjar
+				? `/api/kbm?tahun_ajar=${encodeURIComponent(activeTahunAjar)}`
+				: '/api/kbm';
 			const [resMapel, resKBM, resAuth] = await Promise.all([
 				fetch('/api/mapel?all=true', { cache: 'no-store' }),
-				fetch('/api/kbm', { cache: 'no-store' }).catch(() => ({ ok: false })),
+				fetch(kbmUrl, { cache: 'no-store' }).catch(() => ({ ok: false })),
 				fetch('/api/auth/me', { cache: 'no-store' }),
 			]);
 
@@ -62,8 +68,10 @@ export default function AdminMapelPage() {
 	};
 
 	useEffect(() => {
+		if (academicLoading) return;
 		loadData();
-	}, []);
+		// eslint-disable-next-line react-hooks/exhaustive-deps
+	}, [academicLoading, activeTahunAjar]);
 
 	// Hitung penggunaan mapel pada relasi guru_kbm jika ada
 	const kbmMapelCount = useMemo(() => {

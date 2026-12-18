@@ -98,7 +98,11 @@ export async function GET(request) {
 				// Jika only_kbm=true, abaikan hak wali kelas agar murni mapel ajar guru itu sendiri
 				let isWaliHere = false;
 				if (!onlyKbm) {
-					const waliClasses = await getWaliClassesForUser(supabase, { userId, userName: auth.userName });
+					const waliClasses = await getWaliClassesForUser(supabase, {
+						userId,
+						userName: auth.userName,
+						tahunAjar: tahunAjarParam,
+					});
 					isWaliHere = waliClasses.some((k) => k.nama_kelas === kelasParam);
 				}
 

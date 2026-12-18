@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useEffect, useMemo } from 'react';
+import { useAcademic } from '@/context/AcademicContext';
 import {
 	formatRupiah,
 	DEFAULT_BISAROH_SETTINGS,
@@ -10,6 +11,7 @@ import {
 } from '@/lib/bisaroh';
 
 export default function BendaharaGuruPage() {
+	const { buildPeriodeQuery, tahunAjar, semester, isLoading: academicLoading } = useAcademic();
 	const [loading, setLoading] = useState(true);
 	const [users, setUsers] = useState([]);
 	const [kelas, setKelas] = useState([]);
@@ -17,12 +19,14 @@ export default function BendaharaGuruPage() {
 	const [searchQuery, setSearchQuery] = useState('');
 
 	useEffect(() => {
+		if (academicLoading) return;
 		const loadData = async () => {
 			setLoading(true);
 			try {
+				const periodeQuery = buildPeriodeQuery();
 				const [resUsers, resKelas, resSettings] = await Promise.all([
 					fetch('/api/users').catch(() => ({ ok: false })),
-					fetch('/api/kelas').catch(() => ({ ok: false })),
+					fetch(`/api/kelas?${periodeQuery}`).catch(() => ({ ok: false })),
 					fetch('/api/settings?key=bisaroh_settings').catch(() => ({ ok: false })),
 				]);
 
@@ -50,7 +54,7 @@ export default function BendaharaGuruPage() {
 		};
 
 		loadData();
-	}, []);
+	}, [academicLoading, tahunAjar, semester, buildPeriodeQuery]);
 
 	// Mapping wali kelas
 	const waliKelasMap = useMemo(() => {

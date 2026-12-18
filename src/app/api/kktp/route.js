@@ -1,33 +1,33 @@
 import { NextResponse } from 'next/server';
 import { createClient } from '@/utils/supabase/server';
 import { supabaseAdmin } from '@/utils/supabase/admin';
+import { fetchEffectiveKktpList, resolveActiveAcademicPeriod } from '@/lib/eraporServerUtils';
 
-// GET — Ambil data KKTP untuk semua mapel atau per periode
+export const dynamic = 'force-dynamic';
+
+// GET — Ambil data KKTP efektif untuk semua mapel (otomatis mewarisi periode sebelumnya bila belum diubah)
 export async function GET(request) {
 	try {
 		const { searchParams } = new URL(request.url);
-		const tahunAjarParam = searchParams.get('tahun_ajar');
-		const semesterParam = searchParams.get('semester');
+		const reqTa = searchParams.get('tahun_ajar') || searchParams.get('tahun_ajaran') || '';
+		const reqSem = searchParams.get('semester');
 
 		const supabase = supabaseAdmin || (await createClient());
+		const active = (!reqTa || !reqSem) ? await resolveActiveAcademicPeriod(supabase) : null;
+		const tahunAjar = reqTa || active?.tahunAjar || '';
+		const semester = reqSem ? parseInt(reqSem, 10) : (active?.semester || 1);
 
-		let query = supabase
-			.from('kurikulum_kktp')
-			.select('*, mapel:mapel_id(id, mapel)')
-			.order('id', { ascending: true });
-
-		if (tahunAjarParam) {
-			query = query.eq('tahun_ajar_id', tahunAjarParam);
-		}
-		if (semesterParam) {
-			query = query.eq('semester', parseInt(semesterParam, 10));
-		}
-
-		const { data, error } = await query;
+		const { data, error } = await fetchEffectiveKktpList(supabase, {
+			tahunAjar,
+			semester,
+			selectCols: '*, mapel:mapel_id(id, mapel)',
+		});
 
 		if (error) throw error;
 
-		return NextResponse.json(data || []);
+		return NextResponse.json(data || [], {
+			headers: { 'Cache-Control': 'no-store, no-cache, must-revalidate, max-age=0' },
+		});
 	} catch (error) {
 		console.error('Error GET KKTP:', error);
 		return NextResponse.json({ error: error.message }, { status: 500 });
@@ -50,14 +50,15 @@ export async function PUT(request) {
 		}
 
 		const supabase = supabaseAdmin || (await createClient());
+		const active = await resolveActiveAcademicPeriod(supabase);
 
 		const rowsToUpsert = items.map((item) => ({
 			mapel_id: item.mapel_id,
 			tingkat_kelas: item.tingkat_kelas,
 			nilai_kktp: item.nilai_kktp !== null && item.nilai_kktp !== '' && !isNaN(Number(item.nilai_kktp)) ? Number(item.nilai_kktp) : null,
 			keterangan: item.keterangan || (item.nilai_kktp != null ? String(item.nilai_kktp) : null),
-			tahun_ajar_id: item.tahun_ajar_id || '2026/2027',
-			semester: item.semester ? parseInt(item.semester) : 1,
+			tahun_ajar_id: item.tahun_ajar_id || active.tahunAjar,
+			semester: item.semester ? parseInt(item.semester, 10) : active.semester,
 			updated_at: new Date().toISOString(),
 		}));
 

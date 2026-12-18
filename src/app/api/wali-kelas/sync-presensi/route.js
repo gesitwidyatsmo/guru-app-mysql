@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { createClient } from '@/utils/supabase/server';
 import { supabaseAdmin } from '@/utils/supabase/admin';
 import { verifyGeofence } from '@/lib/geofenceServer';
+import { resolveActiveAcademicPeriod } from '@/lib/eraporServerUtils';
 
 const generateId = () => Math.random().toString(36).slice(2, 11);
 
@@ -98,13 +99,17 @@ export async function POST(req) {
 
 		let sesiId = existingSesi ? existingSesi.sesi_id : `SESI-H-${generateId()}`;
 
+		const activePeriod = (!tahun_ajar || !semester) ? await resolveActiveAcademicPeriod(supabaseAdmin) : null;
+		const effectiveTa = tahun_ajar || activePeriod?.tahunAjar || '2026/2027';
+		const effectiveSem = semester ? parseInt(semester, 10) : (activePeriod?.semester || 1);
+
 		if (existingSesi) {
 			// Update sesi & bersihkan detail lama
 			await supabaseAdmin
 				.from('absensi_harian')
 				.update({
-					tahun_ajar: tahun_ajar || '2026/2027',
-					semester: semester ? parseInt(semester, 10) : 1,
+					tahun_ajar: effectiveTa,
+					semester: effectiveSem,
 				})
 				.eq('sesi_id', sesiId);
 
@@ -115,8 +120,8 @@ export async function POST(req) {
 				sesi_id: sesiId,
 				kelas: namaKelas,
 				tanggal: tanggal,
-				tahun_ajar: tahun_ajar || '2026/2027',
-				semester: semester ? parseInt(semester, 10) : 1,
+				tahun_ajar: effectiveTa,
+				semester: effectiveSem,
 			});
 		}
 

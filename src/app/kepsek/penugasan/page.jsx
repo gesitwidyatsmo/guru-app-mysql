@@ -4,6 +4,7 @@ import { useState, useEffect, useMemo } from 'react';
 import Loader from '@/app/components/loading';
 import { createClient } from '@/utils/supabase/client';
 import { useAcademic } from '@/context/AcademicContext';
+import AcademicPeriodChip from '@/app/components/AcademicPeriodChip';
 import Swal from 'sweetalert2';
 import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';
@@ -13,7 +14,8 @@ import {
 } from '@/lib/pdfKopSurat';
 
 export default function KepsekPenugasanPage() {
-	const { tahunAjarAktif, semesterAktif } = useAcademic();
+	const { tahunAjar, tahunAjarAktif, semesterAktif, isLoading: isAcademicLoading } = useAcademic();
+	const activeTahunAjar = tahunAjar || tahunAjarAktif || '2026/2027';
 	const [penugasanList, setPenugasanList] = useState([]);
 	const [guruList, setGuruList] = useState([]);
 	const [kelasList, setKelasList] = useState([]);
@@ -29,27 +31,15 @@ export default function KepsekPenugasanPage() {
 				setLoading(true);
 				const supabase = createClient();
 
-				const [resKbm, resGuru, resKelas, resProfil] = await Promise.all([
-					supabase.from('guru_kbm').select(`
-						id_kbm, id_user, kelas, mapel, users!guru_kbm_id_user_fkey(username, nama_lengkap)
-					`),
+				const [resKbmFetch, resGuru, resKelas, resProfil] = await Promise.all([
+					fetch(`/api/kbm?tahun_ajar=${encodeURIComponent(activeTahunAjar)}`, { cache: 'no-store' }),
 					supabase.from('users').select('*').eq('role', 'Guru').order('nama_lengkap', { ascending: true }),
 					supabase.from('kelas').select('*').order('nama_kelas', { ascending: true }),
 					fetch('/api/settings?key=profil_sekolah').catch(() => ({ ok: false })),
 				]);
 
-				const formattedKBM = (resKbm.data || [])
-					.map((r) => ({
-						id_kbm: r.id_kbm,
-						id_user: r.id_user,
-						username: r.users?.username || 'Akun Terhapus',
-						nama_guru: r.users?.nama_lengkap || 'Akun Terhapus',
-						kelas: r.kelas,
-						mapel: r.mapel,
-					}))
-					.sort((a, b) => a.nama_guru.localeCompare(b.nama_guru));
-
-				setPenugasanList(formattedKBM);
+				const kbmData = resKbmFetch.ok ? await resKbmFetch.json() : [];
+				setPenugasanList(Array.isArray(kbmData) ? kbmData : []);
 				setGuruList(resGuru.data || []);
 				setKelasList(resKelas.data || []);
 
@@ -66,8 +56,10 @@ export default function KepsekPenugasanPage() {
 			}
 		};
 
-		fetchPenugasan();
-	}, []);
+		if (!isAcademicLoading) {
+			fetchPenugasan();
+		}
+	}, [activeTahunAjar, isAcademicLoading]);
 
 	const filteredList = useMemo(() => {
 		return penugasanList.filter((item) => {
@@ -229,11 +221,12 @@ export default function KepsekPenugasanPage() {
 						Penugasan KBM & Rombongan Belajar
 					</h1>
 					<p className='text-xs sm:text-sm font-medium text-gray-600 mt-1'>
-						Tinjau struktur pembagian kelas dan mata pelajaran yang diampu dewan guru pada semester ini.
+						Tinjau struktur pembagian kelas dan mata pelajaran dewan guru untuk TA {activeTahunAjar} (berlaku sama untuk Semester 1 & 2).
 					</p>
 				</div>
 
 				<div className='flex items-center gap-2.5 shrink-0 self-stretch sm:self-auto flex-wrap'>
+					<AcademicPeriodChip />
 					<button
 						onClick={handleExportPDF}
 						disabled={filteredList.length === 0}

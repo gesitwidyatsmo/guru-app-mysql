@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { uploadFileToSupabase } from '@/lib/supabase';
 import { supabaseAdmin } from '@/utils/supabase/admin';
 import { getTodayDateString } from '@/lib/dateUtils';
+import { resolveActiveAcademicPeriod } from '@/lib/eraporServerUtils';
 
 export async function POST(request) {
 	try {
@@ -269,16 +270,12 @@ export async function POST(request) {
 
 				// Resolve periode aktif sistem
 				let targetTA = formData.get('tahun_ajar') || null;
-				let targetSem = formData.get('semester') ? parseInt(formData.get('semester')) : null;
+				let targetSem = formData.get('semester') ? parseInt(formData.get('semester'), 10) : null;
 				if (!targetTA || !targetSem) {
-					const { data: taRow } = await supabase.from('tahun_ajar').select('nama, semester').eq('is_aktif', true).single();
-					if (taRow) {
-						targetTA = targetTA || taRow.nama;
-						targetSem = targetSem || taRow.semester;
-					}
+					const activePeriod = await resolveActiveAcademicPeriod(supabase);
+					targetTA = targetTA || activePeriod.tahunAjar;
+					targetSem = targetSem || activePeriod.semester;
 				}
-				targetTA = targetTA || '2026/2027';
-				targetSem = targetSem || 1;
 
 				// Insert Header (nilai_tugas) — satu per kelas, jangan timpa tanggal jika sudah ada
 				const { error: headerError } = await supabase.from('nilai_tugas').upsert({

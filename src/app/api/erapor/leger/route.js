@@ -5,6 +5,7 @@ import { getERaporAuth, requireERaporRole, verifyWaliKelasAccess } from '@/lib/e
 import {
 	compareStudentRankingFair,
 	computeStudentAggregate,
+	fetchEffectiveKktpList,
 	fetchPeriodKbmAndJadwal,
 	fetchStudentsForKelasPeriod,
 } from '@/lib/eraporServerUtils';
@@ -44,6 +45,7 @@ export async function GET(request) {
 			userName: auth.userName,
 			kelasId,
 			kelasRow: kelasData,
+			tahunAjar: tahunAjaran || '',
 		});
 		if (!hasAccess) {
 			return NextResponse.json(
@@ -87,7 +89,7 @@ export async function GET(request) {
 			grades = gData || [];
 		}
 
-		// Ambil daftar mapel yang aktif diajarkan pada kelas ini sesuai periode & KKTP
+		// Ambil daftar mapel yang aktif diajarkan pada kelas ini sesuai periode & KKTP (fallback lintas semester/tahun)
 		const [{ jadwalRows: jadwalKlsData, kbmRows: kbmKlsData }, kktpRes] = await Promise.all([
 			fetchPeriodKbmAndJadwal(supabase, {
 				tahunAjar: tahunAjaran,
@@ -95,13 +97,11 @@ export async function GET(request) {
 				kelas: kelasData.nama_kelas,
 				selectFields: 'mapel, tahun_ajar, semester',
 			}),
-			tahunAjaran
-				? supabase
-						.from('kurikulum_kktp')
-						.select('mapel_id, tingkat_kelas, nilai_kktp, mapel:mapel_id(id, mapel)')
-						.eq('tahun_ajar_id', tahunAjaran)
-						.eq('semester', semester)
-				: Promise.resolve({ data: [] }),
+			fetchEffectiveKktpList(supabase, {
+				tahunAjar: tahunAjaran || '',
+				semester,
+				selectCols: 'mapel_id, tingkat_kelas, nilai_kktp, tahun_ajar_id, semester, updated_at, mapel:mapel_id(id, mapel)',
+			}),
 		]);
 
 		const kktpMap = buildKktpLookup(kktpRes?.data || []);

@@ -4,6 +4,7 @@ import { supabaseAdmin } from '@/utils/supabase/admin';
 import { getERaporAuth, PRIVILEGED_ROLES, requireERaporRole } from '@/lib/eraporAuth';
 import {
 	fetchAllQueryRows,
+	fetchEffectiveKktpList,
 	fetchInChunks,
 	fetchPeriodKbmAndJadwal,
 	isMissingRelationError,
@@ -110,16 +111,11 @@ export async function GET(request) {
 					'id'
 				)
 			),
-			fetchAllQueryRows(() =>
-				orderByCol(
-					supabase
-						.from('kurikulum_kktp')
-						.select('mapel_id, tingkat_kelas, nilai_kktp, mapel:mapel_id(id, mapel)')
-						.eq('tahun_ajar_id', tahunAjaran)
-						.eq('semester', semester),
-					'id'
-				)
-			),
+			fetchEffectiveKktpList(supabase, {
+				tahunAjar: tahunAjaran,
+				semester,
+				selectCols: 'id, mapel_id, tingkat_kelas, nilai_kktp, tahun_ajar_id, semester, updated_at, mapel:mapel_id(id, mapel)',
+			}),
 			semester === 2
 				? fetchAllQueryRows(() =>
 						orderByCol(

@@ -13,10 +13,12 @@ import Leaderboard from './components/dashboard/Leaderboard';
 import JadwalWidget from './components/dashboard/JadwalWidget';
 import NotificationBell from './components/dashboard/NotificationBell';
 import DashboardCharts from './components/dashboard/DashboardCharts';
-import AcademicPeriodChip from './components/AcademicPeriodChip';
+import AcademicPeriodChip, { ArchiveBanner } from './components/AcademicPeriodChip';
+import { useAcademic } from '@/context/AcademicContext';
 import { getTodayDateString } from '@/lib/dateUtils';
 
 export default function Home() {
+	const { buildPeriodeQuery, isLoading: isAcademicLoading } = useAcademic();
 	const [stat, setStat] = useState({
 		siswa: 0,
 		mapel: 0,
@@ -60,17 +62,20 @@ export default function Home() {
 
 	// FETCH DATA STATISTIK DAN JADWAL
 	useEffect(() => {
+		if (isAcademicLoading) return;
+		const periodeQuery = buildPeriodeQuery();
+
 		const fetchData = async () => {
 			try {
 				const [resSiswa, resMapel, resKelas, resJadwal, resJurnal, resPoin, resAuth, resWali] = await Promise.all([
-					fetch('/api/siswa'),
-					fetch('/api/mapel'),
-					fetch('/api/kelas'),
-					fetch('/api/jadwal'),
-					fetch('/api/jurnal'),
-					fetch('/api/poin'),
-					fetch('/api/auth/me'),
-					fetch('/api/wali-kelas/my-class'),
+					fetch(`/api/siswa?${periodeQuery}`, { cache: 'no-store' }),
+					fetch('/api/mapel', { cache: 'no-store' }),
+					fetch(`/api/kelas?${periodeQuery}`, { cache: 'no-store' }),
+					fetch(`/api/jadwal?${periodeQuery}`, { cache: 'no-store' }),
+					fetch(`/api/jurnal?${periodeQuery}`, { cache: 'no-store' }),
+					fetch(`/api/poin?${periodeQuery}`, { cache: 'no-store' }),
+					fetch('/api/auth/me', { cache: 'no-store' }),
+					fetch('/api/wali-kelas/my-class', { cache: 'no-store' }),
 				]);
 
 				const dataSiswa = resSiswa.ok ? await resSiswa.json() : [];
@@ -175,7 +180,7 @@ export default function Home() {
 		};
 
 		fetchData();
-	}, [hariIni, router]);
+	}, [hariIni, router, buildPeriodeQuery, isAcademicLoading]);
 
 	// Quick Actions (Menu Utama - Sering dipakai)
 	const quickActions = useMemo(
@@ -579,6 +584,7 @@ export default function Home() {
 
 	return (
 		<main className='min-h-screen bg-[var(--background)]'>
+			<ArchiveBanner />
 			<div className='max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8'>
 				{/* Header */}
 				<div className='mb-8 flex flex-col md:flex-row items-start md:items-center justify-between gap-4'>

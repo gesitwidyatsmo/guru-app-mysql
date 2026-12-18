@@ -13,8 +13,12 @@ import { useGeolocation } from '@/hooks/useGeolocation';
 import { isWithinGeofence, formatDistance } from '@/lib/haversine';
 import GeofenceStatusCard from '@/app/components/GeofenceStatusCard';
 import { getTimeWIB } from '@/lib/kbmRealtimeUtils';
+import { useAcademic } from '@/context/AcademicContext';
 
 export default function AbsensiKelasPage() {
+	const { tahunAjar, semester, tahunAjarAktif, semesterAktif, isLoading: isAcademicLoading } = useAcademic();
+	const activeTahunAjar = tahunAjar || tahunAjarAktif || '';
+	const activeSemester = semester || semesterAktif || 1;
 	const params = useParams();
 	const router = useRouter();
 	const id = params.id;
@@ -74,6 +78,10 @@ export default function AbsensiKelasPage() {
 			try {
 				const supabase = createClient();
 				
+				let poinQ = supabase.from('poin').select('*');
+				if (activeTahunAjar) poinQ = poinQ.eq('tahun_ajar', activeTahunAjar);
+				if (activeSemester) poinQ = poinQ.eq('semester', Number(activeSemester));
+
 				const [
 					{ data: dataKelas },
 					{ data: dataStatus },
@@ -83,7 +91,7 @@ export default function AbsensiKelasPage() {
 					supabase.from('kelas').select('*'),
 					supabase.from('status_absensi').select('*').order('id', { ascending: true }),
 					supabase.from('siswa').select('*'),
-					supabase.from('poin').select('*')
+					poinQ
 				]);
 
 				const poinMap = {};
@@ -131,7 +139,7 @@ export default function AbsensiKelasPage() {
 		};
 
 		fetchAll();
-	}, [id]);
+	}, [id, activeTahunAjar, activeSemester, isAcademicLoading]);
 
 	const namaKelas = kelasDetail?.kelas || kelasDetail?.nama_kelas || '';
 	const siswaKelasIni = useMemo(() => {
@@ -188,7 +196,10 @@ export default function AbsensiKelasPage() {
 				if (active) setCekLoading(true);
 
 				const supabase = createClient();
-				const { data, error } = await supabase.from('absensi_harian').select('sesi_id').eq('kelas', namaKelas).eq('tanggal', tanggal).single();
+				let cekQ = supabase.from('absensi_harian').select('sesi_id').eq('kelas', namaKelas).eq('tanggal', tanggal);
+				if (activeTahunAjar) cekQ = cekQ.eq('tahun_ajar', activeTahunAjar);
+				if (activeSemester) cekQ = cekQ.eq('semester', Number(activeSemester));
+				const { data, error } = await cekQ.single();
 
 				if (active) {
 					setSudahAdaAbsensi(!!data);
@@ -206,7 +217,7 @@ export default function AbsensiKelasPage() {
 		return () => {
 			active = false;
 		};
-	}, [kelasDetail, tanggal, namaKelas]);
+	}, [kelasDetail, tanggal, namaKelas, activeTahunAjar, activeSemester]);
 
 	// ✅ Fetch data absensi tersimpan
 	const fetchAbsensi = useCallback(async () => {
@@ -214,7 +225,10 @@ export default function AbsensiKelasPage() {
 		try {
 			setLoadingAbsensi(true);
 			const supabase = createClient();
-			const { data: sesi } = await supabase.from('absensi_harian').select('sesi_id').eq('kelas', namaKelas).eq('tanggal', tanggal).maybeSingle();
+			let sesiQ = supabase.from('absensi_harian').select('sesi_id').eq('kelas', namaKelas).eq('tanggal', tanggal);
+			if (activeTahunAjar) sesiQ = sesiQ.eq('tahun_ajar', activeTahunAjar);
+			if (activeSemester) sesiQ = sesiQ.eq('semester', Number(activeSemester));
+			const { data: sesi } = await sesiQ.maybeSingle();
 			
 			if (sesi) {
 				const { data: details } = await supabase.from('absensi_harian_siswa').select('siswa_id, status, keterangan').eq('sesi_id', sesi.sesi_id);
@@ -227,7 +241,7 @@ export default function AbsensiKelasPage() {
 		} finally {
 			setLoadingAbsensi(false);
 		}
-	}, [namaKelas, tanggal]);
+	}, [namaKelas, tanggal, activeTahunAjar, activeSemester]);
 
 	useEffect(() => {
 		if (sudahAdaAbsensi) {

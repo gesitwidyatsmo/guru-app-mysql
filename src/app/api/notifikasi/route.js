@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { createClient } from '@/utils/supabase/server';
 import { supabaseAdmin } from '@/utils/supabase/admin';
 import { isSameHari } from '@/lib/dateUtils';
+import { resolveActiveAcademicPeriod } from '@/lib/eraporServerUtils';
 
 // In-memory guard untuk mengurangi query & update berulang pada tiap perpindahan halaman
 const oldCleanupDayByUser = new Map();
@@ -54,8 +55,9 @@ export async function GET(req) {
 				oldCleanupDayByUser.set(userId, todayString);
 			}
 
-			// 2. Ambil Jadwal hari ini (cached 5 menit per user+tanggal)
-			const jadwalCacheKey = `${userId}__${todayString}`;
+			// 2. Ambil Jadwal hari ini untuk tahun ajar aktif (cached 5 menit per user+tanggal+tahun_ajar)
+			const activePeriod = await resolveActiveAcademicPeriod(supabase);
+			const jadwalCacheKey = `${userId}__${todayString}__${activePeriod.tahunAjar}`;
 			const cachedJadwal = jadwalCacheByUserDay.get(jadwalCacheKey);
 			let jadwalHariIni;
 			if (cachedJadwal && Date.now() - cachedJadwal.cachedAt < JADWAL_CACHE_TTL_MS) {
@@ -64,19 +66,22 @@ export async function GET(req) {
 				const { data } = await supabase
 					.from('jadwal')
 					.select('hari, mapel, kelas')
-					.eq('id_user', userId);
+					.eq('id_user', userId)
+					.eq('tahun_ajar', activePeriod.tahunAjar);
 				jadwalHariIni = (data || []).filter((j) => isSameHari(j.hari, hariIni));
 				pruneMapIfLarge(jadwalCacheByUserDay);
 				jadwalCacheByUserDay.set(jadwalCacheKey, { rows: jadwalHariIni, cachedAt: Date.now() });
 			}
 
 			if (jadwalHariIni && jadwalHariIni.length > 0) {
-				// 3. Ambil Jurnal yang sudah diisi hari ini (kolom minimal)
+				// 3. Ambil Jurnal yang sudah diisi hari ini pada periode aktif (kolom minimal)
 				const { data: jurnalHariIni } = await supabase
 					.from('jurnal')
 					.select('mapel, kelas')
 					.eq('guru_id', userId)
-					.eq('tanggal', todayString);
+					.eq('tanggal', todayString)
+					.eq('tahun_ajar', activePeriod.tahunAjar)
+					.eq('semester', activePeriod.semester);
 
 				// 4. Ambil Notifikasi reminder_jurnal yang sudah ada untuk hari ini (kolom minimal)
 				const { data: notifHariIni } = await supabase

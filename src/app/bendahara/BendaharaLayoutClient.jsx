@@ -4,6 +4,7 @@ import { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useLogout } from '@/hooks/useLogout';
+import AcademicPeriodChip, { ArchiveBanner } from '@/app/components/AcademicPeriodChip';
 
 const BENDAHARA_NAV_SECTIONS = [
 	{
@@ -139,8 +140,10 @@ export default function BendaharaLayoutClient({ children, initialName = 'Bendaha
 						<span className='text-[10px] font-bold text-teal-950 block leading-none'>Keuangan & Bisaroh</span>
 					</div>
 				</div>
-				<button
-					onClick={() => setIsMobileOpen(!isMobileOpen)}
+				<div className='flex items-center gap-2'>
+					<AcademicPeriodChip align='right' />
+					<button
+						onClick={() => setIsMobileOpen(!isMobileOpen)}
 					aria-label='Toggle menu'
 					className='p-2 bg-white border-2 border-black rounded-xl shadow-[2px_2px_0px_0px_#0D0D0D] active:translate-x-0.5 active:translate-y-0.5 active:shadow-none transition-all'>
 					<svg className='w-5 h-5' fill='none' stroke='currentColor' viewBox='0 0 24 24' strokeWidth='2.5'>
@@ -151,6 +154,7 @@ export default function BendaharaLayoutClient({ children, initialName = 'Bendaha
 						)}
 					</svg>
 				</button>
+				</div>
 			</div>
 
 			{/* Sidebar Container */}
@@ -275,6 +279,7 @@ export default function BendaharaLayoutClient({ children, initialName = 'Bendaha
 					</div>
 
 					<div className='flex items-center gap-3'>
+						<AcademicPeriodChip align='right' />
 						<div className='text-right'>
 							<p className='text-xs font-black text-black leading-tight'>{bendaharaName}</p>
 							<p className='text-[10px] font-bold text-gray-500'>Keuangan & Bisaroh Guru</p>
@@ -287,6 +292,7 @@ export default function BendaharaLayoutClient({ children, initialName = 'Bendaha
 
 				{/* Page Content Viewport */}
 				<main className='flex-1 p-4 sm:p-6 lg:p-8 max-w-7xl w-full mx-auto space-y-6'>
+					<ArchiveBanner />
 					{children}
 				</main>
 

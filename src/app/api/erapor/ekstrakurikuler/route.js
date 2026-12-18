@@ -56,6 +56,7 @@ export async function GET(request) {
 			userName: auth.userName,
 			kelasId,
 			kelasRow: kelasData,
+			tahunAjar: tahunAjaran || '',
 		});
 		if (!hasAccess) {
 			return NextResponse.json(

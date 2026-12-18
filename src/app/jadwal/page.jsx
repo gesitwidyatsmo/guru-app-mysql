@@ -28,7 +28,9 @@ const brutalSwal = Swal.mixin({
 export default function JadwalPage() {
 
 	// Academic context
-	const { tahunAjarAktif, semesterAktif, buildPeriodeQuery } = useAcademic();
+	const { tahunAjar, tahunAjarAktif, buildPeriodeQuery } = useAcademic();
+	const activeTahunAjar = tahunAjar || tahunAjarAktif || '2026/2027';
+	const isViewingActiveYear = !tahunAjarAktif || activeTahunAjar === tahunAjarAktif;
 
 	// State
 	const [selectedHari, setSelectedHari] = useState('');
@@ -94,6 +96,14 @@ export default function JadwalPage() {
 	// --- HANDLERS ---
 
 	const handleSaveJadwal = async (formData) => {
+		if (!isViewingActiveYear) {
+			brutalSwal.fire({
+				icon: 'warning',
+				title: 'MODE ARSIP TAHUN AJAR',
+				text: `Anda sedang melihat arsip TA ${activeTahunAjar}. Pindah ke TA Aktif (${tahunAjarAktif}) untuk mengubah jadwal.`,
+			});
+			return;
+		}
 		try {
 			brutalSwal.fire({
 				title: 'MENYIMPAN...',
@@ -133,8 +143,7 @@ export default function JadwalPage() {
 						jam_ke: formData.jam_ke || '',
 						jam_mulai: formData.jam_mulai,
 						jam_selesai: formData.jam_selesai,
-						tahun_ajar: tahunAjarAktif,
-						semester: semesterAktif,
+						tahun_ajar: activeTahunAjar,
 					}),
 				});
 				if (!res.ok) {

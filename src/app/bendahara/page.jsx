@@ -2,16 +2,26 @@
 
 import { useState, useEffect, useMemo } from 'react';
 import Link from 'next/link';
+import { useAcademic } from '@/context/AcademicContext';
 import {
 	parseJTM,
 	formatRupiah,
 	getDefaultCutOffRange,
+	resolveBendaharaDateRange,
 	DEFAULT_BISAROH_SETTINGS,
 	normalizeBisarohSettings,
 	calculateSingleGuruBisaroh,
 } from '@/lib/bisaroh';
 
 export default function BendaharaDashboardPage() {
+	const {
+		buildPeriodeQuery,
+		tahunAjar,
+		semester,
+		isViewingActive,
+		daftarTahunAjar,
+		isLoading: academicLoading,
+	} = useAcademic();
 	const [loading, setLoading] = useState(true);
 	const [users, setUsers] = useState([]);
 	const [journals, setJournals] = useState([]);
@@ -21,13 +31,15 @@ export default function BendaharaDashboardPage() {
 	const [dateRange, setDateRange] = useState(() => getDefaultCutOffRange());
 
 	useEffect(() => {
+		if (academicLoading) return;
 		const loadDashboardData = async () => {
 			setLoading(true);
 			try {
+				const periodeQuery = buildPeriodeQuery();
 				const [resUsers, resJurnal, resKelas, resSettings, resSubmissions] = await Promise.all([
 					fetch('/api/users').catch(() => ({ ok: false })),
-					fetch('/api/jurnal').catch(() => ({ ok: false })),
-					fetch('/api/kelas').catch(() => ({ ok: false })),
+					fetch(`/api/jurnal?${periodeQuery}`).catch(() => ({ ok: false })),
+					fetch(`/api/kelas?${periodeQuery}`).catch(() => ({ ok: false })),
 					fetch('/api/settings?key=bisaroh_settings').catch(() => ({ ok: false })),
 					fetch('/api/settings?key=bisaroh_submissions').catch(() => ({ ok: false })),
 				]);
@@ -47,12 +59,25 @@ export default function BendaharaDashboardPage() {
 					setKelas(Array.isArray(data) ? data : []);
 				}
 
+				let nextCutOff = 25;
 				if (resSettings.ok) {
 					const data = await resSettings.json();
 					if (data?.value) {
-						setSettings(normalizeBisarohSettings(data.value));
+						const norm = normalizeBisarohSettings(data.value);
+						nextCutOff = Number(norm?.cut_off_tanggal) || 25;
+						setSettings(norm);
 					}
 				}
+
+				setDateRange(
+					resolveBendaharaDateRange({
+						isViewingActive,
+						tahunAjar,
+						semester,
+						daftarTahunAjar,
+						cutOffDate: nextCutOff,
+					})
+				);
 
 				if (resSubmissions.ok) {
 					const data = await resSubmissions.json();
@@ -66,7 +91,7 @@ export default function BendaharaDashboardPage() {
 		};
 
 		loadDashboardData();
-	}, []);
+	}, [academicLoading, tahunAjar, semester, isViewingActive, daftarTahunAjar, buildPeriodeQuery]);
 
 	// Filter pegawai yang berhak menerima bisaroh (konsisten dengan /bendahara/bisaroh)
 	const guruList = useMemo(() => {

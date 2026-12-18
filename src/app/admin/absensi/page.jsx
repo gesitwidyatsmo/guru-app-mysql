@@ -68,7 +68,9 @@ const KENDALA_PRESETS = [
 
 export default function AdminAbsensiPage() {
 	const { role, isKepsek } = useAdminAuth();
-	const { tahunAjarAktif, semesterAktif } = useAcademic();
+	const { tahunAjar, semester, tahunAjarAktif, semesterAktif, buildPeriodeQuery, isLoading: isAcademicLoading } = useAcademic();
+	const activeTahunAjar = tahunAjar || tahunAjarAktif || '';
+	const activeSemester = semester || semesterAktif || 1;
 
 	// Tab Aktif: 'radar' | 'timeline' | 'semua'
 	const [activeTab, setActiveTab] = useState('radar');
@@ -176,17 +178,19 @@ export default function AdminAbsensiPage() {
 
 	// 1. Fetch Master Data & Sessions
 	const fetchData = useCallback(async () => {
+		if (isAcademicLoading) return;
+		const periodeQuery = buildPeriodeQuery();
 		try {
 			setLoading(true);
 
 			// Parallel load: Sessions, Radar, Master Classes, Master Teachers, Master Mapel, School Profile, Assignments
 			const [resSessions, resRadar, resKelas, resUsers, resMapel, resAssign, pProfile] = await Promise.all([
-				fetch('/api/admin/absensi', { credentials: 'include', cache: 'no-store' }).then((r) => (r.ok ? r.json() : [])),
-				fetch('/api/admin/absensi?radar=true', { credentials: 'include', cache: 'no-store' }).then((r) => (r.ok ? r.json() : { summary: {}, conflicts: [], unlinked: [], anomali: [] })),
+				fetch(`/api/admin/absensi?${periodeQuery}`, { credentials: 'include', cache: 'no-store' }).then((r) => (r.ok ? r.json() : [])),
+				fetch(`/api/admin/absensi?radar=true&${periodeQuery}`, { credentials: 'include', cache: 'no-store' }).then((r) => (r.ok ? r.json() : { summary: {}, conflicts: [], unlinked: [], anomali: [] })),
 				fetch('/api/kelas?all=true', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : [])),
 				fetch('/api/users', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : [])),
 				fetch('/api/mapel?all=true', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : [])),
-				fetch('/api/admin/absensi?teacher_assignments=true', { credentials: 'include', cache: 'no-store' }).then((r) => (r.ok ? r.json() : { assignments: {} })),
+				fetch(`/api/admin/absensi?teacher_assignments=true&${periodeQuery}`, { credentials: 'include', cache: 'no-store' }).then((r) => (r.ok ? r.json() : { assignments: {} })),
 				fetchSchoolProfile().catch(() => DEFAULT_PROFIL_SEKOLAH),
 			]);
 
@@ -213,7 +217,7 @@ export default function AdminAbsensiPage() {
 		} finally {
 			setLoading(false);
 		}
-	}, []);
+	}, [buildPeriodeQuery, isAcademicLoading]);
 
 	useEffect(() => {
 		fetchData();
@@ -221,11 +225,12 @@ export default function AdminAbsensiPage() {
 
 	// Fetch sesi khusus tanggal timeline saat timelineDate diubah
 	useEffect(() => {
-		if (!timelineDate) return;
+		if (!timelineDate || isAcademicLoading) return;
+		const periodeQuery = buildPeriodeQuery();
 		let isMounted = true;
 		const loadDateSessions = async () => {
 			try {
-				const res = await fetch(`/api/admin/absensi?tanggal=${timelineDate}`, { credentials: 'include' });
+				const res = await fetch(`/api/admin/absensi?tanggal=${timelineDate}&${periodeQuery}`, { credentials: 'include' });
 				if (res.ok) {
 					const dateData = await res.json();
 					if (isMounted && Array.isArray(dateData)) {
@@ -244,7 +249,7 @@ export default function AdminAbsensiPage() {
 		return () => {
 			isMounted = false;
 		};
-	}, [timelineDate]);
+	}, [timelineDate, buildPeriodeQuery, isAcademicLoading]);
 
 	// Auto-filter Kelas & Mapel saat Guru dipilih pada Form Input
 	const availableClassesForTeacher = useMemo(() => {
@@ -909,7 +914,7 @@ export default function AdminAbsensiPage() {
 			doc.setFontSize(8.5);
 			doc.setTextColor(71, 85, 105);
 			doc.text(
-				`Tahun Ajaran: ${tahunAjarAktif || '-'}  •  Semester: ${semesterAktif || '-'}  •  Filter Kelas: ${exportFilterKelas}  •  Filter Mapel: ${exportFilterMapel}`,
+				`Tahun Ajaran: ${activeTahunAjar || '-'}  •  Semester: ${activeSemester || '-'}  •  Filter Kelas: ${exportFilterKelas}  •  Filter Mapel: ${exportFilterMapel}`,
 				doc.internal.pageSize.getWidth() / 2,
 				endKop + 6.5,
 				{ align: 'center' }

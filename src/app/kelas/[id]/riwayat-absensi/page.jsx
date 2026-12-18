@@ -23,8 +23,12 @@ import {
 import Loader from '@/app/components/loading';
 import { createClient } from '@/utils/supabase/client';
 import { normStatus, evaluateDailyAttendance, isJumatOrLibur } from '@/lib/absensiUtils';
+import { useAcademic } from '@/context/AcademicContext';
 
 export default function RiwayatAbsensiPage() {
+	const { tahunAjar, semester, tahunAjarAktif, semesterAktif, isLoading: isAcademicLoading } = useAcademic();
+	const activeTahunAjar = tahunAjar || tahunAjarAktif || '';
+	const activeSemester = semester || semesterAktif || 1;
 	const params = useParams();
 	const router = useRouter();
 	const id = params?.id;
@@ -97,14 +101,21 @@ export default function RiwayatAbsensiPage() {
 
 	// --- 2. Fetch Riwayat Tanggal Sesi KBM ---
 	const fetchRiwayatSesi = useCallback(async () => {
-		if (!namaKelas) return;
+		if (!namaKelas || isAcademicLoading) return;
 		try {
 			setLoadingSesi(true);
 			const supabase = createClient();
-			const [resHarian, resMapel] = await Promise.all([
-				supabase.from('absensi_harian').select('tanggal').eq('kelas', namaKelas),
-				supabase.from('absensi_mapel').select('tanggal').eq('kelas', namaKelas),
-			]);
+			let harianQ = supabase.from('absensi_harian').select('tanggal').eq('kelas', namaKelas);
+			let mapelQ = supabase.from('absensi_mapel').select('tanggal').eq('kelas', namaKelas);
+			if (activeTahunAjar) {
+				harianQ = harianQ.eq('tahun_ajar', activeTahunAjar);
+				mapelQ = mapelQ.eq('tahun_ajar', activeTahunAjar);
+			}
+			if (activeSemester) {
+				harianQ = harianQ.eq('semester', Number(activeSemester));
+				mapelQ = mapelQ.eq('semester', Number(activeSemester));
+			}
+			const [resHarian, resMapel] = await Promise.all([harianQ, mapelQ]);
 
 			const sesiSet = new Set();
 			(resHarian.data || []).forEach((item) => {
@@ -128,7 +139,7 @@ export default function RiwayatAbsensiPage() {
 		} finally {
 			setLoadingSesi(false);
 		}
-	}, [namaKelas, selectedTanggal]);
+	}, [namaKelas, selectedTanggal, activeTahunAjar, activeSemester, isAcademicLoading]);
 
 	useEffect(() => {
 		fetchRiwayatSesi();
@@ -160,7 +171,7 @@ export default function RiwayatAbsensiPage() {
 				const supabase = createClient();
 
 				// Ambil seluruh sesi mapel pada tanggal tersebut
-				const { data: mapelData, error: mapelErr } = await supabase
+				let detailQ = supabase
 					.from('absensi_mapel')
 					.select(`
 						sesi_id, jam_ke, mapel, guru_id, created_at,
@@ -172,6 +183,9 @@ export default function RiwayatAbsensiPage() {
 					.eq('kelas', namaKelas)
 					.eq('tanggal', selectedTanggal)
 					.order('created_at', { ascending: true });
+				if (activeTahunAjar) detailQ = detailQ.eq('tahun_ajar', activeTahunAjar);
+				if (activeSemester) detailQ = detailQ.eq('semester', Number(activeSemester));
+				const { data: mapelData, error: mapelErr } = await detailQ;
 
 				if (mapelErr) throw mapelErr;
 
@@ -225,7 +239,7 @@ export default function RiwayatAbsensiPage() {
 		};
 
 		loadSesiDetail();
-	}, [selectedTanggal, namaKelas, siswaList]);
+	}, [selectedTanggal, namaKelas, siswaList, activeTahunAjar, activeSemester]);
 
 	// Statistik Hari Terpilih
 	const dailyStats = useMemo(() => {

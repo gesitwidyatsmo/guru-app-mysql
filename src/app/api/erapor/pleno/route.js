@@ -4,7 +4,7 @@ import { supabaseAdmin } from '@/utils/supabase/admin';
 import { konversiPoinKeSikap } from '@/lib/poinUtils';
 import { checkClassLock, DEFAULT_KKTP_BY_TINGKAT, extractTingkat, extractTingkatRoman } from '@/utils/erapor';
 import { EDIT_PRIVILEGED_ROLES, getERaporAuth, requireERaporRole, requireERaporWriteAccess, verifyWaliKelasAccess } from '@/lib/eraporAuth';
-import { fetchPeriodKbmAndJadwal, fetchStudentsForKelasPeriod, validateStudentIdsBelongToKelas } from '@/lib/eraporServerUtils';
+import { fetchPeriodKbmAndJadwal, fetchStudentsForKelasPeriod, resolveActiveAcademicPeriod, validateStudentIdsBelongToKelas } from '@/lib/eraporServerUtils';
 
 export const dynamic = 'force-dynamic';
 
@@ -17,7 +17,9 @@ export async function GET(request) {
 
 		const { searchParams } = new URL(request.url);
 		const kelasId = searchParams.get('kelas_id');
-		const tahunAjaran = searchParams.get('tahun_ajaran') || '2026/2027';
+		const reqTa = searchParams.get('tahun_ajaran');
+		const activePeriod = !reqTa ? await resolveActiveAcademicPeriod(supabase) : null;
+		const tahunAjaran = reqTa || activePeriod?.tahunAjar || '2026/2027';
 
 		if (!kelasId) {
 			return NextResponse.json({ error: 'kelas_id wajib disertakan' }, { status: 400 });
@@ -40,6 +42,7 @@ export async function GET(request) {
 			userName: auth.userName,
 			kelasId,
 			kelasRow: klsData,
+			tahunAjar: tahunAjaran || '',
 		});
 		if (!hasAccess) {
 			return NextResponse.json(

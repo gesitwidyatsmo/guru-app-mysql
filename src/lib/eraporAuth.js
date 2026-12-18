@@ -115,14 +115,64 @@ export function resolveWaliKelasName(kls) {
 const KELAS_WITH_WALI_SELECT =
 	'id, nama_kelas, id_wali_kelas, wali_kelas, users!kelas_id_wali_kelas_fkey(nama_lengkap)';
 
+const hasQueryRows = (data) => (Array.isArray(data) ? data.length > 0 : Boolean(data));
+
+/**
+ * Mengembalikan daftar id `tahun_ajar` bila `tahunAjar` merujuk ke tahun ajaran arsip (is_aktif = false),
+ * atau `null` jika tidak ada parameter, sama dengan tahun aktif, atau tabel belum tersedia.
+ */
+async function resolveArchiveTahunAjarIds(db, tahunAjar) {
+	const cleanTa = String(tahunAjar || '').trim();
+	if (!cleanTa || typeof db?.from !== 'function') return null;
+	try {
+		const res = await db.from('tahun_ajar').select('id, nama, is_aktif').eq('nama', cleanTa);
+		const rows = Array.isArray(res?.data) ? res.data : res?.data ? [res.data] : [];
+		if (rows.length === 0) return null;
+		if (rows.some((r) => Boolean(r?.is_aktif))) return null;
+		const ids = rows.map((r) => r?.id).filter(Boolean);
+		return ids.length > 0 ? ids : null;
+	} catch {
+		return null;
+	}
+}
+
 /**
  * Mengambil seluruh daftar rombel binaan Wali Kelas secara konsisten dari:
- * 1) kolom `kelas.id_wali_kelas`, 2) tabel relasi `wali_kelas`, dan 3) fallback nama ketat `kelas.wali_kelas`.
+ * 1) riwayat tabel `wali_kelas` bila `tahunAjar` arsip,
+ * 2) kolom `kelas.id_wali_kelas`, 3) tabel relasi `wali_kelas`, dan 4) fallback nama ketat `kelas.wali_kelas`.
  */
-export async function getWaliClassesForUser(supabase, { userId, userName = '' } = {}) {
+export async function getWaliClassesForUser(supabase, { userId, userName = '', tahunAjar = '' } = {}) {
 	if (!userId) return [];
 
 	const db = supabaseAdmin || supabase;
+	const archiveTaIds = tahunAjar ? await resolveArchiveTahunAjarIds(db, tahunAjar) : null;
+	if (archiveTaIds && archiveTaIds.length > 0) {
+		const [{ data: userArchiveRows }, { data: anyArchiveRows }] = await Promise.all([
+			db
+				.from('wali_kelas')
+				.select(`id_kelas, kelas:id_kelas(${KELAS_WITH_WALI_SELECT})`)
+				.eq('user_id', userId)
+				.in('tahun_ajar_id', archiveTaIds),
+			db.from('wali_kelas').select('id').in('tahun_ajar_id', archiveTaIds).limit(1),
+		]);
+
+		if (hasQueryRows(anyArchiveRows)) {
+			const archivedMap = new Map();
+			(userArchiveRows || []).forEach((r) => {
+				const kls = r?.kelas;
+				if (!kls?.id || archivedMap.has(kls.id)) return;
+				archivedMap.set(kls.id, {
+					id: kls.id,
+					nama_kelas: kls.nama_kelas,
+					id_wali_kelas: kls.id_wali_kelas,
+					wali_kelas: resolveWaliKelasName(kls) || null,
+				});
+			});
+			return Array.from(archivedMap.values()).sort((a, b) =>
+				String(a.nama_kelas || '').localeCompare(String(b.nama_kelas || ''), 'id')
+			);
+		}
+	}
 	const trimmedUserName = String(userName || '').trim();
 	const [{ data: directRows }, { data: relasiRows }, userRowRes, initialByNameRes] = await Promise.all([
 		db.from('kelas').select(KELAS_WITH_WALI_SELECT).eq('id_wali_kelas', userId),
@@ -187,7 +237,7 @@ export async function getWaliClassesForUser(supabase, { userId, userName = '' } 
  */
 export async function verifyWaliKelasAccess(
 	supabase,
-	{ userId, role, userName = '', kelasId = null, kelasRow = null, forWrite = false }
+	{ userId, role, userName = '', kelasId = null, kelasRow = null, tahunAjar = '', forWrite = false }
 ) {
 	if (forWrite) {
 		if (READ_ONLY_ERAPOR_ROLES.has(role)) return false;
@@ -207,6 +257,30 @@ export async function verifyWaliKelasAccess(
 		kls = data;
 	}
 	if (!kls) return false;
+
+	if (!forWrite && tahunAjar) {
+		const archiveTaIds = await resolveArchiveTahunAjarIds(supabase, tahunAjar);
+		if (archiveTaIds && archiveTaIds.length > 0) {
+			const targetKelasId = kls.id || kelasId;
+			const [{ data: userArchiveRelasi }, { data: anyClassArchiveRelasi }] = await Promise.all([
+				supabase
+					.from('wali_kelas')
+					.select('id')
+					.eq('user_id', userId)
+					.eq('id_kelas', targetKelasId)
+					.in('tahun_ajar_id', archiveTaIds)
+					.limit(1),
+				supabase
+					.from('wali_kelas')
+					.select('id')
+					.eq('id_kelas', targetKelasId)
+					.in('tahun_ajar_id', archiveTaIds)
+					.limit(1),
+			]);
+			if (hasQueryRows(userArchiveRelasi)) return true;
+			if (hasQueryRows(anyClassArchiveRelasi)) return false;
+		}
+	}
 
 	if (kls.id_wali_kelas) {
 		return kls.id_wali_kelas === userId;
@@ -251,7 +325,7 @@ export async function verifyTeacherMapelKelasAccess(
 	}
 	if ((role !== 'Guru' && role !== 'Wali Kelas') || !userId || !kelasNama || mapelNames.length === 0) return false;
 
-	const runLookup = async (taFilter = '', semFilter = null) => {
+	const runLookup = async (taFilter = '') => {
 		let kbmQ = supabase
 			.from('guru_kbm')
 			.select('id_kbm')
@@ -265,22 +339,19 @@ export async function verifyTeacherMapelKelasAccess(
 			.eq('kelas', kelasNama)
 			.in('mapel', mapelNames);
 
+		// Baik guru_kbm maupun jadwal berlaku lintas semester dalam 1 tahun ajar
 		if (taFilter) {
 			kbmQ = kbmQ.eq('tahun_ajar', taFilter);
 			jdwQ = jdwQ.eq('tahun_ajar', taFilter);
-		}
-		if (semFilter) {
-			kbmQ = kbmQ.eq('semester', semFilter);
-			jdwQ = jdwQ.eq('semester', semFilter);
 		}
 
 		return Promise.all([kbmQ.limit(1), jdwQ.limit(1)]);
 	};
 
 	let targetTa = String(tahunAjar || '').trim();
-	let targetSem = semester ? parseInt(semester, 10) : null;
+	const targetSem = semester ? parseInt(semester, 10) : null;
 
-	// Jika pemanggil menyertakan periode eksplisit, enforce periode tersebut dengan fallback aman Sem 2 -> Sem 1
+	// Jika pemanggil menyertakan periode eksplisit, enforce tahun_ajar (berlaku sama untuk Sem 1 & 2)
 	if (targetTa || targetSem) {
 		if (!targetTa) {
 			try {
@@ -290,41 +361,19 @@ export async function verifyTeacherMapelKelasAccess(
 				// ignore mock without maybeSingle
 			}
 		}
-		const semNum = targetSem || 1;
-		let [kbmRes, jdwRes] = await runLookup(targetTa, semNum);
+		let [kbmRes, jdwRes] = await runLookup(targetTa);
 
 		const isMissingCol = (err) =>
 			err?.code === '42703' || /does not exist|could not find/i.test(String(err?.message || ''));
 		if (isMissingCol(kbmRes?.error) || isMissingCol(jdwRes?.error)) {
-			[kbmRes, jdwRes] = await runLookup('', null);
+			[kbmRes, jdwRes] = await runLookup('');
 			return Boolean((kbmRes?.data && kbmRes.data.length > 0) || (jdwRes?.data && jdwRes.data.length > 0));
 		}
 
-		if ((kbmRes?.data && kbmRes.data.length > 0) || (jdwRes?.data && jdwRes.data.length > 0)) {
-			return true;
-		}
-
-		if (semNum === 2 && targetTa) {
-			try {
-				const [hasAnyKbmSem2, hasAnyJdwSem2] = await Promise.all([
-					supabase.from('guru_kbm').select('id_kbm').eq('tahun_ajar', targetTa).eq('semester', 2).limit(1),
-					supabase.from('jadwal').select('id').eq('tahun_ajar', targetTa).eq('semester', 2).limit(1),
-				]);
-				const sem2SeededAnywhere =
-					(hasAnyKbmSem2?.data?.length || 0) > 0 || (hasAnyJdwSem2?.data?.length || 0) > 0;
-				if (!sem2SeededAnywhere) {
-					const [fbKbm, fbJdw] = await runLookup(targetTa, 1);
-					return Boolean((fbKbm?.data && fbKbm.data.length > 0) || (fbJdw?.data && fbJdw.data.length > 0));
-				}
-			} catch {
-				// ignore
-			}
-		}
-
-		return false;
+		return Boolean((kbmRes?.data && kbmRes.data.length > 0) || (jdwRes?.data && jdwRes.data.length > 0));
 	}
 
-	const [kbmRes, jdwRes] = await runLookup('', null);
+	const [kbmRes, jdwRes] = await runLookup('');
 	return Boolean((kbmRes.data && kbmRes.data.length > 0) || (jdwRes.data && jdwRes.data.length > 0));
 }
 
@@ -333,7 +382,7 @@ export async function verifyTeacherMapelKelasAccess(
  */
 export async function verifyWaliKelasByNameAccess(
 	supabase,
-	{ userId, role, userName = '', kelasNama, forWrite = false }
+	{ userId, role, userName = '', kelasNama, tahunAjar = '', forWrite = false }
 ) {
 	if (forWrite) {
 		if (READ_ONLY_ERAPOR_ROLES.has(role)) return false;
@@ -360,6 +409,7 @@ export async function verifyWaliKelasByNameAccess(
 		userName,
 		kelasId: kelasRow.id,
 		kelasRow,
+		tahunAjar,
 		forWrite,
 	});
 }

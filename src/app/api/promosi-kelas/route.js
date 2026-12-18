@@ -15,21 +15,20 @@ export async function POST(req) {
 		const body = await req.json();
 		const { mode } = body;
 		const items = Array.isArray(body.items) ? body.items : Array.isArray(body.data) ? body.data : null;
+		let totalUpdated = 0;
 
 		if (!mode || !Array.isArray(items) || items.length === 0) {
 			await recordAuditLog({
-			actorId: auth.userId,
-			actorRole: auth.role,
-			actorName: auth.userName,
-			action: 'promosi_kelas',
-			entityType: 'siswa',
-			details: { mode, total_updated: totalUpdated, items_count: items.length },
-		});
+				actorId: auth.userId,
+				actorRole: auth.role,
+				actorName: auth.userName,
+				action: 'promosi_kelas',
+				entityType: 'siswa',
+				details: { mode, total_updated: totalUpdated, items_count: Array.isArray(items) ? items.length : 0 },
+			});
 
-		return NextResponse.json({ error: 'mode dan items wajib diisi' }, { status: 400 });
+			return NextResponse.json({ error: 'mode dan items wajib diisi' }, { status: 400 });
 		}
-
-		let totalUpdated = 0;
 
 		if (mode === 'massal') {
 			for (const item of items) {

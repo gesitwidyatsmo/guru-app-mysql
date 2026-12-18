@@ -1,7 +1,7 @@
 import { normStatus, parseJamPelajaran, calculateHariAlfa, evaluateDailyAttendance, isJumatOrLibur } from '@/lib/absensiUtils';
 import { generateCapaianDeskripsi, isAutoCapaianMatch } from '@/lib/eraporCapaianUtils';
 import { isEkskulMapel } from '@/lib/eraporEkskulUtils';
-import { resolveSchoolJenjang } from '@/lib/jenjangUtils';
+import { resolveSchoolJenjang, normalizeKktpTingkatKey } from '@/lib/jenjangUtils';
 import { checkClassLock, fetchSiswaSafe, syncEkskulFromKuantitatif } from '@/utils/erapor';
 
 /**
@@ -359,6 +359,70 @@ export function isMissingColumnError(err, columnName = '') {
 }
 
 /**
+ * Memilih baris KKTP efektif per pasangan `(mapel_id, tingkat_kelas)` dengan prioritas:
+ * 1) Cocok persis `(tahunAjar, semester)`
+ * 2) Cocok `tahunAjar` yang sama (semester lain)
+ * 3) Data KKTP terbaru dari periode / tahun ajar sebelumnya
+ * Sehingga KKTP tetap berlaku lintas semester & tahun ajar kecuali diperbarui.
+ */
+export function resolveEffectiveKktpRows(rows = [], { tahunAjar = '', semester = null } = {}) {
+	const targetTa = String(tahunAjar || '').trim();
+	const targetSem = semester ? parseInt(semester, 10) : null;
+
+	const scoreRow = (r) => {
+		const rTa = String(r?.tahun_ajar_id || '').trim();
+		const rSem = Number(r?.semester);
+		if (targetTa && rTa === targetTa && targetSem && rSem === targetSem) return 3;
+		if (targetTa && rTa === targetTa) return 2;
+		return 1;
+	};
+
+	const bestByKey = new Map();
+	for (const r of rows || []) {
+		if (!r?.mapel_id) continue;
+		const tingkatKey = normalizeKktpTingkatKey(r.tingkat_kelas);
+		const key = `${r.mapel_id}::${tingkatKey}`;
+		const prev = bestByKey.get(key);
+		if (!prev) {
+			bestByKey.set(key, r);
+			continue;
+		}
+		const prevRank = scoreRow(prev);
+		const currRank = scoreRow(r);
+		if (currRank > prevRank) {
+			bestByKey.set(key, r);
+		} else if (currRank === prevRank) {
+			const prevTime = new Date(prev.updated_at || 0).getTime() || 0;
+			const currTime = new Date(r.updated_at || 0).getTime() || 0;
+			if (currTime > prevTime || (currTime === prevTime && Number(r.id || 0) > Number(prev.id || 0))) {
+				bestByKey.set(key, r);
+			}
+		}
+	}
+
+	return Array.from(bestByKey.values());
+}
+
+/**
+ * Mengambil daftar `kurikulum_kktp` efektif untuk periode `(tahunAjar, semester)`
+ * dengan fallback otomatis ke semester/tahun ajar sebelumnya.
+ */
+export async function fetchEffectiveKktpList(
+	db,
+	{ tahunAjar = '', semester = null, selectCols = '*, mapel:mapel_id(id, mapel)' } = {}
+) {
+	const orderCol = (q) => (typeof q?.order === 'function' ? q.order('id', { ascending: true }) : q);
+	const { data, error } = await fetchAllQueryRows(() =>
+		orderCol(db.from('kurikulum_kktp').select(selectCols))
+	);
+	if (error) return { data: [], error };
+	return {
+		data: resolveEffectiveKktpRows(data || [], { tahunAjar, semester }),
+		error: null,
+	};
+}
+
+/**
  * Mengambil tahun ajar & semester aktif dari tabel `tahun_ajar` (fallback aman ke 2026/2027 sem 1).
  */
 export async function resolveActiveAcademicPeriod(db) {
@@ -438,9 +502,9 @@ export async function fetchInChunks(buildQueryForChunk, values = [], { chunkSize
 }
 
 /**
- * Mengambil penugasan KBM & Jadwal secara aman untuk periode (tahunAjar, semester) tertentu.
- * Jika semester 2 pada tahun ajar berjalan belum memiliki data KBM/jadwal di seluruh sekolah,
- * otomatis fallback ke semester 1 pada tahun ajar yang sama (tanpa pernah membocorkan tahun ajar lain).
+ * Mengambil penugasan KBM & Jadwal secara aman untuk tahun ajar tertentu.
+ * Baik `guru_kbm` maupun `jadwal` berlaku satu tahun ajaran penuh (sama untuk Semester 1 & 2),
+ * sehingga keduanya hanya difilter berdasarkan `tahun_ajar`.
  */
 export async function fetchPeriodKbmAndJadwal(
 	db,
@@ -467,31 +531,24 @@ export async function fetchPeriodKbmAndJadwal(
 
 	const withOrder = (q, orderCol) => (typeof q?.order === 'function' && orderCol ? q.order(orderCol, { ascending: true }) : q);
 
-	const runFilteredQueries = async (taFilter, sFilterList, usePeriodFilter = true) => {
-		const applyFilters = (q, orderCol) => {
-			if (usePeriodFilter && taFilter) {
-				q = q.eq('tahun_ajar', taFilter);
-			}
-			if (usePeriodFilter && sFilterList.length === 1) {
-				q = q.eq('semester', sFilterList[0]);
-			} else if (usePeriodFilter && sFilterList.length > 1) {
-				q = q.in('semester', sFilterList);
-			}
-			if (userId) q = q.eq('id_user', userId);
-			if (kelas) q = q.eq('kelas', kelas);
-			if (Array.isArray(kelasList) && kelasList.length > 0) q = q.in('kelas', kelasList);
-			if (mapel) q = q.eq('mapel', mapel);
-			return withOrder(q, orderCol);
-		};
-
-		const [kbmRes, jdwRes] = await Promise.all([
-			fetchAllQueryRows(() => applyFilters(db.from('guru_kbm').select(selectFields), 'id_kbm')),
-			fetchAllQueryRows(() => applyFilters(db.from('jadwal').select(selectFields), 'id')),
-		]);
-		return { kbmRes, jdwRes };
+	const applyYearScopedFilters = (q, orderCol, taFilter, usePeriodFilter = true) => {
+		if (usePeriodFilter && taFilter) {
+			q = q.eq('tahun_ajar', taFilter);
+		}
+		if (userId) q = q.eq('id_user', userId);
+		if (kelas) q = q.eq('kelas', kelas);
+		if (Array.isArray(kelasList) && kelasList.length > 0) q = q.in('kelas', kelasList);
+		if (mapel) q = q.eq('mapel', mapel);
+		return withOrder(q, orderCol);
 	};
 
-	let { kbmRes, jdwRes } = await runFilteredQueries(targetTa, semList, true);
+	const [kbmResInitial, jdwResInitial] = await Promise.all([
+		fetchAllQueryRows(() => applyYearScopedFilters(db.from('guru_kbm').select(selectFields), 'id_kbm', targetTa, true)),
+		fetchAllQueryRows(() => applyYearScopedFilters(db.from('jadwal').select(selectFields), 'id', targetTa, true)),
+	]);
+
+	let kbmRes = kbmResInitial;
+	let jdwRes = jdwResInitial;
 
 	if (isMissingColumnError(kbmRes.error) || isMissingColumnError(jdwRes.error)) {
 		const minimalFields = selectFields
@@ -499,16 +556,12 @@ export async function fetchPeriodKbmAndJadwal(
 			.map((s) => s.trim())
 			.filter((s) => s !== 'tahun_ajar' && s !== 'semester')
 			.join(', ');
-		const applyBasic = (q, orderCol) => {
-			if (userId) q = q.eq('id_user', userId);
-			if (kelas) q = q.eq('kelas', kelas);
-			if (Array.isArray(kelasList) && kelasList.length > 0) q = q.in('kelas', kelasList);
-			if (mapel) q = q.eq('mapel', mapel);
-			return withOrder(q, orderCol);
-		};
+		const fallbackCols = minimalFields || 'kelas, mapel';
+		const kbmCols = isMissingColumnError(kbmRes.error) ? fallbackCols : selectFields;
+		const jdwCols = isMissingColumnError(jdwRes.error) ? fallbackCols : selectFields;
 		[kbmRes, jdwRes] = await Promise.all([
-			fetchAllQueryRows(() => applyBasic(db.from('guru_kbm').select(minimalFields || 'kelas, mapel'), 'id_kbm')),
-			fetchAllQueryRows(() => applyBasic(db.from('jadwal').select(minimalFields || 'kelas, mapel'), 'id')),
+			fetchAllQueryRows(() => applyYearScopedFilters(db.from('guru_kbm').select(kbmCols), 'id_kbm', targetTa, !isMissingColumnError(kbmRes.error))),
+			fetchAllQueryRows(() => applyYearScopedFilters(db.from('jadwal').select(jdwCols), 'id', targetTa, !isMissingColumnError(jdwRes.error))),
 		]);
 		return {
 			kbmRows: kbmRes.data || [],
@@ -519,28 +572,20 @@ export async function fetchPeriodKbmAndJadwal(
 	}
 
 	let kbmRows = kbmRes.data || [];
-	let jadwalRows = jdwRes.data || [];
-
-	// Fallback aman hanya jika Sem 2 pada tahun ajar yang sama belum punya entri sama sekali di sekolah
-	if (
-		kbmRows.length === 0 &&
-		jadwalRows.length === 0 &&
-		semList.length === 1 &&
-		semList[0] === 2
-	) {
-		const [hasAnyKbmSem2, hasAnyJdwSem2] = await Promise.all([
-			db.from('guru_kbm').select('id_kbm').eq('tahun_ajar', targetTa).eq('semester', 2).limit(1),
-			db.from('jadwal').select('id').eq('tahun_ajar', targetTa).eq('semester', 2).limit(1),
-		]);
-		const sem2SeededAnywhere =
-			(hasAnyKbmSem2.data?.length || 0) > 0 || (hasAnyJdwSem2.data?.length || 0) > 0;
-
-		if (!sem2SeededAnywhere) {
-			const sem1Res = await runFilteredQueries(targetTa, [1], true);
-			kbmRows = sem1Res.kbmRes.data || [];
-			jadwalRows = sem1Res.jdwRes.data || [];
-		}
+	// Deduplikasi KBM bila masih ada baris kembar beda semester di tahun ajar yang sama
+	if (kbmRows.length > 1 && (userId || kbmRows.some((r) => r?.id_user))) {
+		const seenKbm = new Set();
+		kbmRows = kbmRows.filter((r) => {
+			const uid = r?.id_user || userId || '';
+			if (!uid) return true;
+			const key = `${uid}::${String(r?.kelas || '').trim()}::${String(r?.mapel || '').trim()}`;
+			if (seenKbm.has(key)) return false;
+			seenKbm.add(key);
+			return true;
+		});
 	}
+
+	const jadwalRows = jdwRes.data || [];
 
 	return {
 		kbmRows,
@@ -626,6 +671,146 @@ export async function fetchStudentsForKelasPeriod(
 		orderByAbsen,
 	});
 	return { ...res, isArchive: !isSameAcademicYear };
+}
+
+/**
+ * Mengumpulkan daftar ID siswa historis untuk laporan operasional non-eRapor
+ * (rekap nilai, rekap absensi harian/mapel, poin) saat melihat tahun ajaran arsip
+ * setelah terjadi promosi/kenaikan kelas atau kelulusan.
+ */
+export async function fetchOperationalStudentIdsForKelasPeriod(
+	db,
+	{ kelasNama, kelasId = null, tahunAjar = '', semester = null, includeRapor = true } = {}
+) {
+	const active = await resolveActiveAcademicPeriod(db);
+	const cleanKelas = String(kelasNama || '').trim();
+	const cleanTa = String(tahunAjar || '').trim();
+	const isArchive = Boolean(cleanTa && active.tahunAjar && cleanTa !== active.tahunAjar);
+
+	if (!isArchive || !cleanKelas) {
+		return { isArchive: false, studentIds: null, active };
+	}
+
+	const semNum = semester ? parseInt(semester, 10) : null;
+	const hasSem = Number.isInteger(semNum) && !Number.isNaN(semNum);
+
+	const applyPeriodFilter = (q, taCol = 'tahun_ajar') => {
+		let query = q.eq(taCol, cleanTa);
+		if (hasSem) query = query.eq('semester', semNum);
+		return query;
+	};
+
+	const [tugasRes, mapelSesiRes, harianSesiRes, kelasRowRes] = await Promise.all([
+		fetchAllQueryRows(() =>
+			applyPeriodFilter(db.from('nilai_tugas').select('tugas_id').eq('kelas', cleanKelas))
+		),
+		fetchAllQueryRows(() =>
+			applyPeriodFilter(db.from('absensi_mapel').select('sesi_id').eq('kelas', cleanKelas))
+		),
+		fetchAllQueryRows(() =>
+			applyPeriodFilter(db.from('absensi_harian').select('sesi_id').eq('kelas', cleanKelas))
+		),
+		includeRapor && !kelasId
+			? db.from('kelas').select('id').ilike('nama_kelas', cleanKelas).maybeSingle()
+			: Promise.resolve({ data: kelasId ? { id: kelasId } : null }),
+	]);
+
+	const tugasIds = [...new Set((tugasRes.data || []).map((r) => r?.tugas_id).filter(Boolean))];
+	const mapelSesiIds = [...new Set((mapelSesiRes.data || []).map((r) => r?.sesi_id).filter(Boolean))];
+	const harianSesiIds = [...new Set((harianSesiRes.data || []).map((r) => r?.sesi_id).filter(Boolean))];
+	const resolvedKelasId = kelasId || kelasRowRes?.data?.id || null;
+
+	const [nilaiSiswaRes, absMapelSiswaRes, absHarianSiswaRes, raporNkRes, raporAbsRes] = await Promise.all([
+		tugasIds.length > 0
+			? fetchInChunks((chunk) => db.from('nilai_siswa').select('siswa_id').in('tugas_id', chunk), tugasIds)
+			: Promise.resolve({ data: [] }),
+		mapelSesiIds.length > 0
+			? fetchInChunks((chunk) => db.from('absensi_mapel_siswa').select('siswa_id').in('sesi_id', chunk), mapelSesiIds)
+			: Promise.resolve({ data: [] }),
+		harianSesiIds.length > 0
+			? fetchInChunks((chunk) => db.from('absensi_harian_siswa').select('siswa_id').in('sesi_id', chunk), harianSesiIds)
+			: Promise.resolve({ data: [] }),
+		includeRapor && resolvedKelasId
+			? fetchAllQueryRows(() =>
+					applyPeriodFilter(
+						db.from('rapor_nilai_kuantitatif').select('siswa_id').eq('kelas_id', resolvedKelasId),
+						'tahun_ajaran'
+					)
+				)
+			: Promise.resolve({ data: [] }),
+		includeRapor && resolvedKelasId
+			? fetchAllQueryRows(() =>
+					applyPeriodFilter(
+						db.from('rapor_ketidakhadiran').select('siswa_id').eq('kelas_id', resolvedKelasId),
+						'tahun_ajaran'
+					)
+				)
+			: Promise.resolve({ data: [] }),
+	]);
+
+	const recordedIds = new Set();
+	[
+		nilaiSiswaRes.data,
+		absMapelSiswaRes.data,
+		absHarianSiswaRes.data,
+		raporNkRes.data,
+		raporAbsRes.data,
+	].forEach((rows) => {
+		(rows || []).forEach((r) => {
+			if (r?.siswa_id) recordedIds.add(r.siswa_id);
+		});
+	});
+
+	return { isArchive: true, studentIds: [...recordedIds], active };
+}
+
+/**
+ * Mengambil daftar lengkap siswa untuk laporan operasional non-eRapor.
+ * Menggunakan siswa aktif kelas saat ini untuk tahun ajar aktif, atau rekonstruksi
+ * historis dari aktivitas kelas/rapor untuk tahun ajar arsip.
+ */
+export async function fetchOperationalStudentsForKelasPeriod(
+	db,
+	{
+		kelasNama,
+		kelasId = null,
+		tahunAjar = '',
+		semester = null,
+		columns = ['id', 'nis', 'nama_lengkap', 'kelas'],
+		optionalColumns = ['nisn', 'nomor_absen'],
+		orderByAbsen = false,
+	} = {}
+) {
+	const { isArchive, studentIds } = await fetchOperationalStudentIdsForKelasPeriod(db, {
+		kelasNama,
+		kelasId,
+		tahunAjar,
+		semester,
+	});
+
+	if (isArchive) {
+		if (!studentIds || studentIds.length === 0) {
+			return { data: [], error: null, isArchive: true };
+		}
+		const res = await fetchSiswaSafe(db, {
+			kelasNama: null,
+			status: null,
+			siswaIds: studentIds,
+			columns,
+			optionalColumns,
+			orderByAbsen,
+		});
+		return { ...res, isArchive: true };
+	}
+
+	const res = await fetchSiswaSafe(db, {
+		kelasNama,
+		status: 'Aktif',
+		columns,
+		optionalColumns,
+		orderByAbsen,
+	});
+	return { ...res, isArchive: false };
 }
 
 /**

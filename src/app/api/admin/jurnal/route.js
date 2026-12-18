@@ -51,6 +51,15 @@ export async function GET(req) {
 			let jadwalQuery = supabaseAdmin.from('jadwal').select('id_user, kelas, mapel');
 			let journalQuery = supabaseAdmin.from('jurnal').select('guru_id, kelas, mapel').limit(1500);
 
+			if (tahunAjar) {
+				kbmQuery = kbmQuery.eq('tahun_ajar', tahunAjar);
+				jadwalQuery = jadwalQuery.eq('tahun_ajar', tahunAjar);
+				journalQuery = journalQuery.eq('tahun_ajar', tahunAjar);
+			}
+			if (semester) {
+				journalQuery = journalQuery.eq('semester', parseInt(semester, 10));
+			}
+
 			if (targetGuruId) {
 				kbmQuery = kbmQuery.eq('id_user', targetGuruId);
 				jadwalQuery = jadwalQuery.eq('id_user', targetGuruId);
@@ -96,6 +105,8 @@ export async function GET(req) {
 
 			if (tanggal) draftQuery = draftQuery.eq('tanggal', tanggal);
 			if (kelas) draftQuery = draftQuery.eq('kelas', kelas);
+			if (tahunAjar) draftQuery = draftQuery.eq('tahun_ajar', tahunAjar);
+			if (semester) draftQuery = draftQuery.eq('semester', parseInt(semester, 10));
 
 			const { data: drafts, error: draftErr } = await draftQuery;
 			if (draftErr) throw draftErr;

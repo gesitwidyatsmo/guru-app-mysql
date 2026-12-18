@@ -17,18 +17,17 @@ async function resolveKbmAuth(req, db) {
 	return { role, userId };
 }
 
-async function resolveTargetPeriod(db, reqTahunAjar = '', reqSemester = null) {
+async function resolveTargetTahunAjar(db, reqTahunAjar = '') {
 	let tahunAjar = String(reqTahunAjar || '').trim();
-	let semester = reqSemester ? parseInt(reqSemester, 10) : null;
-	if (!tahunAjar || !semester || Number.isNaN(semester)) {
+	if (!tahunAjar) {
 		const active = await resolveActiveAcademicPeriod(db);
-		if (!tahunAjar) tahunAjar = active.tahunAjar;
-		if (!semester || Number.isNaN(semester)) semester = active.semester;
+		tahunAjar = active.tahunAjar;
 	}
-	return { tahunAjar, semester };
+	return tahunAjar;
 }
 
-// 1. GET: Ambil baris penugasan kelas+mapel secara eksplisit sesuai periode aktif/diminta
+// 1. GET: Ambil baris penugasan kelas+mapel secara eksplisit sesuai tahun ajar aktif/diminta
+// (Penugasan KBM berlaku sama untuk Semester 1 dan Semester 2 pada tahun ajar yang sama)
 export async function GET(req) {
 	try {
 		const supabase = supabaseAdmin || (await createClient());
@@ -41,7 +40,6 @@ export async function GET(req) {
 		const { searchParams } = new URL(req.url);
 		const showAll = searchParams.get('all') === 'true';
 		const reqTa = searchParams.get('tahun_ajar') || searchParams.get('tahun_ajaran') || '';
-		const reqSem = searchParams.get('semester');
 
 		let query = supabase
 			.from('guru_kbm')
@@ -51,16 +49,25 @@ export async function GET(req) {
 			.order('mapel', { ascending: true });
 
 		if (!showAll) {
-			const { tahunAjar, semester } = await resolveTargetPeriod(supabase, reqTa, reqSem);
+			const tahunAjar = await resolveTargetTahunAjar(supabase, reqTa);
 			if (tahunAjar) query = query.eq('tahun_ajar', tahunAjar);
-			if (semester) query = query.eq('semester', semester);
 		}
 
 		const { data: myRows, error } = await query;
 
 		if (error) throw error;
 
-		return NextResponse.json(myRows || [], {
+		// Deduplikasi bila ada entri kembar beda semester di tahun ajar yang sama
+		const seen = new Set();
+		const dedupedRows = [];
+		for (const row of myRows || []) {
+			const key = `${String(row.kelas || '').trim().toLowerCase()}::${String(row.mapel || '').trim().toLowerCase()}::${row.tahun_ajar || ''}`;
+			if (seen.has(key)) continue;
+			seen.add(key);
+			dedupedRows.push(row);
+		}
+
+		return NextResponse.json(dedupedRows, {
 			status: 200,
 			headers: { 'Cache-Control': 'no-store, no-cache, must-revalidate, max-age=0' },
 		});
@@ -70,7 +77,7 @@ export async function GET(req) {
 	}
 }
 
-// 2. POST: Insert satu baris penugasan secara spesifik pada periode aktif/diminta
+// 2. POST: Insert satu baris penugasan secara spesifik pada tahun ajar aktif/diminta
 export async function POST(req) {
 	try {
 		const supabase = supabaseAdmin || (await createClient());
@@ -87,25 +94,23 @@ export async function POST(req) {
 			return NextResponse.json({ error: 'Kelas dan Mapel harus diisi lengkap.' }, { status: 400 });
 		}
 
-		const { tahunAjar, semester } = await resolveTargetPeriod(
+		const tahunAjar = await resolveTargetTahunAjar(
 			supabase,
-			body.tahun_ajar || body.tahun_ajaran,
-			body.semester
+			body.tahun_ajar || body.tahun_ajaran
 		);
 
-		// Cek apakah kombinasi kelas+mapel pada periode ini sudah ada
-		const { data: existing } = await supabase
+		// Cek apakah kombinasi kelas+mapel pada tahun ajar ini sudah ada (lintas semester)
+		const { data: existingList } = await supabase
 			.from('guru_kbm')
 			.select('id_kbm')
 			.eq('id_user', userId)
 			.eq('kelas', kelas)
 			.eq('mapel', mapel)
 			.eq('tahun_ajar', tahunAjar)
-			.eq('semester', semester)
-			.maybeSingle();
+			.limit(1);
 
-		if (existing) {
-			return NextResponse.json({ error: 'Anda sudah mendaftarkan mapel ini di kelas tersebut pada periode ini.' }, { status: 409 });
+		if (existingList && existingList.length > 0) {
+			return NextResponse.json({ error: 'Anda sudah mendaftarkan mapel ini di kelas tersebut pada tahun ajar ini.' }, { status: 409 });
 		}
 
 		const rowToInsert = {
@@ -114,7 +119,7 @@ export async function POST(req) {
 			kelas,
 			mapel,
 			tahun_ajar: tahunAjar,
-			semester,
+			semester: 1,
 		};
 
 		const { error: insertError } = await supabase.from('guru_kbm').insert([rowToInsert]);

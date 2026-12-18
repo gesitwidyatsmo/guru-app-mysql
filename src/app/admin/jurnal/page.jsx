@@ -5,6 +5,8 @@ import Loader from '@/app/components/loading';
 import Swal from 'sweetalert2';
 import { createClient } from '@/utils/supabase/client';
 import { useAdminAuth } from '../AdminLayoutClient';
+import { useAcademic } from '@/context/AcademicContext';
+import AcademicPeriodChip from '@/app/components/AcademicPeriodChip';
 import { normalizeJamKe, checkJamOverlap, parseJamPelajaran, PRESET_JAM_PELAJARAN } from '@/lib/absensiUtils';
 import { getTodayDateString, syncServerClockFromResponse } from '@/lib/dateUtils';
 import {
@@ -58,6 +60,7 @@ const METODE_OPTIONS = ['Ceramah', 'Diskusi', 'Praktikum', 'Presentasi', 'Tanya 
 
 export default function AdminJurnalPage() {
 	const { role, isKepsek } = useAdminAuth();
+	const { buildPeriodeQuery, isLoading: isAcademicLoading } = useAcademic();
 
 	// Active tab
 	const [activeTab, setActiveTab] = useState('radar'); // 'radar' | 'timeline' | 'semua'
@@ -151,18 +154,20 @@ export default function AdminJurnalPage() {
 
 	// Load Initial Master Data & Conflicts
 	const fetchData = useCallback(async () => {
+		if (isAcademicLoading) return;
+		const periodeQuery = buildPeriodeQuery();
 		try {
 			setLoading(true);
 			const [resConflicts, resJournals, resKelas, resUsers, resMapel, resAssignments, resWaSetting, resSchoolProfile] = await Promise.all([
-				fetch('/api/admin/jurnal?conflict_only=true', { credentials: 'include', cache: 'no-store' }).then((r) => (r.ok ? r.json() : { conflicts: [] })),
-				fetch('/api/admin/jurnal', { credentials: 'include', cache: 'no-store' }).then((r) => {
+				fetch(`/api/admin/jurnal?conflict_only=true&${periodeQuery}`, { credentials: 'include', cache: 'no-store' }).then((r) => (r.ok ? r.json() : { conflicts: [] })),
+				fetch(`/api/admin/jurnal?${periodeQuery}`, { credentials: 'include', cache: 'no-store' }).then((r) => {
 					syncServerClockFromResponse(r);
 					return r.ok ? r.json() : [];
 				}),
 				fetch('/api/kelas?all=true', { credentials: 'include', cache: 'no-store' }).then((r) => (r.ok ? r.json() : [])),
 				fetch('/api/users', { credentials: 'include', cache: 'no-store' }).then((r) => (r.ok ? r.json() : [])),
 				fetch('/api/mapel?all=true', { credentials: 'include', cache: 'no-store' }).then((r) => (r.ok ? r.json() : [])),
-				fetch('/api/admin/jurnal?guru_assignments=true', { credentials: 'include', cache: 'no-store' }).then((r) => (r.ok ? r.json() : { assignments: {} })),
+				fetch(`/api/admin/jurnal?guru_assignments=true&${periodeQuery}`, { credentials: 'include', cache: 'no-store' }).then((r) => (r.ok ? r.json() : { assignments: {} })),
 				fetch('/api/settings?key=wa_admin_jurnal', { credentials: 'include', cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).catch(() => null),
 				fetch('/api/settings?key=profil_sekolah', { credentials: 'include', cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).catch(() => null),
 			]);
@@ -203,7 +208,7 @@ export default function AdminJurnalPage() {
 		} finally {
 			setLoading(false);
 		}
-	}, []);
+	}, [buildPeriodeQuery, isAcademicLoading]);
 
 	useEffect(() => {
 		fetchData();
@@ -1080,6 +1085,7 @@ export default function AdminJurnalPage() {
 				</div>
 
 				<div className='flex flex-wrap items-center gap-2'>
+					<AcademicPeriodChip />
 					<button
 						onClick={handleOpenCreateModal}
 						className='flex items-center gap-2 px-4 py-2.5 bg-[#00E599] text-[#0D0D0D] border-[3px] border-[#0D0D0D] text-xs font-black uppercase tracking-wider shadow-[3px_3px_0px_0px_#0D0D0D] hover:-translate-y-0.5 hover:shadow-[5px_5px_0px_0px_#0D0D0D] transition-all cursor-pointer'

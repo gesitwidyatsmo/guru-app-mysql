@@ -6,10 +6,13 @@ import {
 	computeTotalAndAverage,
 	fetchAllQueryRows,
 	fetchInChunks,
+	fetchOperationalStudentIdsForKelasPeriod,
+	fetchOperationalStudentsForKelasPeriod,
 	fetchPeriodKbmAndJadwal,
 	fetchScopedRaporTp,
 	fetchStudentsForKelasPeriod,
 	persistKuantitatifGrades,
+	resolveEffectiveKktpRows,
 	resolveSemesterDateRange,
 } from '@/lib/eraporServerUtils';
 
@@ -269,7 +272,7 @@ describe('eraporServerUtils', () => {
 	});
 
 	describe('fetchPeriodKbmAndJadwal & fetchStudentsForKelasPeriod', () => {
-		it('fallback ke Semester 1 pada tahun ajar yang sama bila Semester 2 kosong di seluruh sekolah', async () => {
+		it('guru_kbm dan jadwal selalu berlaku lintas semester per tahun_ajar (hanya dibatasi tahun_ajar)', async () => {
 			const makeChain = (responder) => {
 				const st = { filters: [] };
 				const chain = {
@@ -282,12 +285,23 @@ describe('eraporServerUtils', () => {
 						st.filters.push([col, val]);
 						return chain;
 					},
+					order: () => chain,
 					limit: () => chain,
 					maybeSingle: async () => responder(st),
 					then: (resolve, reject) => Promise.resolve(responder(st)).then(resolve, reject),
 				};
 				return chain;
 			};
+
+			const kbmDbRows = [
+				{ id_user: 'g1', kelas: 'VII.A', mapel: 'MTK', tahun_ajar: '2026/2027', semester: 1 },
+				{ id_user: 'g1', kelas: 'VII.A', mapel: 'MTK', tahun_ajar: '2026/2027', semester: 2 },
+				{ id_user: 'g1', kelas: 'VIII.A', mapel: 'IPA', tahun_ajar: '2027/2028', semester: 1 },
+			];
+			const jadwalDbRows = [
+				{ id: 'j1', kelas: 'VII.A', mapel: 'MTK', tahun_ajar: '2026/2027', semester: 1 },
+				{ id: 'j2', kelas: 'VIII.A', mapel: 'IPA', tahun_ajar: '2027/2028', semester: 1 },
+			];
 
 			const mockDb = {
 				from: jest.fn((table) =>
@@ -297,13 +311,19 @@ describe('eraporServerUtils', () => {
 						}
 						const semFilter = st.filters.find(([c]) => c === 'semester')?.[1];
 						const taFilter = st.filters.find(([c]) => c === 'tahun_ajar')?.[1];
-						if (taFilter === '2026/2027' && semFilter === 2) {
-							return { data: [], error: null };
+						if (table === 'guru_kbm') {
+							expect(semFilter).toBeUndefined();
+							return {
+								data: kbmDbRows.filter((r) => !taFilter || r.tahun_ajar === taFilter),
+								error: null,
+							};
 						}
-						if (taFilter === '2026/2027' && semFilter === 1) {
-							return table === 'guru_kbm'
-								? { data: [{ kelas: 'VII.A', mapel: 'MTK', tahun_ajar: '2026/2027', semester: 1 }], error: null }
-								: { data: [], error: null };
+						if (table === 'jadwal') {
+							expect(semFilter).toBeUndefined();
+							return {
+								data: jadwalDbRows.filter((r) => !taFilter || r.tahun_ajar === taFilter),
+								error: null,
+							};
 						}
 						return { data: [], error: null };
 					})
@@ -313,9 +333,11 @@ describe('eraporServerUtils', () => {
 			const res = await fetchPeriodKbmAndJadwal(mockDb, {
 				tahunAjar: '2026/2027',
 				semester: 2,
+				selectFields: 'id_user, kelas, mapel, tahun_ajar, semester',
 			});
 
-			expect(res.kbmRows).toEqual([{ kelas: 'VII.A', mapel: 'MTK', tahun_ajar: '2026/2027', semester: 1 }]);
+			expect(res.kbmRows).toEqual([{ id_user: 'g1', kelas: 'VII.A', mapel: 'MTK', tahun_ajar: '2026/2027', semester: 1 }]);
+			expect(res.jadwalRows).toEqual([{ id: 'j1', kelas: 'VII.A', mapel: 'MTK', tahun_ajar: '2026/2027', semester: 1 }]);
 			expect(res.tahunAjar).toBe('2026/2027');
 		});
 
@@ -484,6 +506,126 @@ describe('eraporServerUtils', () => {
 			expect(res.error).toBeNull();
 			expect(res.data).toHaveLength(450);
 			expect(chunksSeen).toEqual([200, 200, 50]);
+		});
+	});
+
+	describe('resolveEffectiveKktpRows', () => {
+		it('mewarisi KKTP dari semester dan tahun ajar sebelumnya bila periode aktif belum diset, serta memprioritaskan override periode berjalan', () => {
+			const rows = [
+				{ id: 1, mapel_id: 'MP-MTK', tingkat_kelas: 'VII', nilai_kktp: 72, tahun_ajar_id: '2025/2026', semester: 1, updated_at: '2025-07-15T00:00:00Z' },
+				{ id: 2, mapel_id: 'MP-MTK', tingkat_kelas: 'VII', nilai_kktp: 78, tahun_ajar_id: '2026/2027', semester: 1, updated_at: '2026-07-15T00:00:00Z' },
+				{ id: 3, mapel_id: 'MP-IPA', tingkat_kelas: '7', nilai_kktp: 76, tahun_ajar_id: '2025/2026', semester: 2, updated_at: '2026-01-10T00:00:00Z' },
+				{ id: 4, mapel_id: 'MP-IPA', tingkat_kelas: 'VII', nilai_kktp: 80, tahun_ajar_id: '2027/2028', semester: 2, updated_at: '2028-01-10T00:00:00Z' },
+			];
+
+			// Di Sem 2 TA 2026/2027 (belum ada entri khusus Sem 2): MTK mewarisi Sem 1 TA 2026/2027 (78), IPA mewarisi data terbaru (80 / atau TA sebelumnya)
+			const sem2 = resolveEffectiveKktpRows(rows, { tahunAjar: '2026/2027', semester: 2 });
+			const mtkSem2 = sem2.find((r) => r.mapel_id === 'MP-MTK');
+			expect(mtkSem2.nilai_kktp).toBe(78);
+
+			// Di Sem 1 TA 2027/2028: MTK mewarisi TA 2026/2027 (78), IPA punya entry TA 2027/2028 Sem 2 (80)
+			const taBaru = resolveEffectiveKktpRows(rows, { tahunAjar: '2027/2028', semester: 1 });
+			expect(taBaru.find((r) => r.mapel_id === 'MP-MTK').nilai_kktp).toBe(78);
+			expect(taBaru.find((r) => r.mapel_id === 'MP-IPA').nilai_kktp).toBe(80);
+		});
+	});
+
+	describe('fetchOperationalStudentIdsForKelasPeriod & fetchOperationalStudentsForKelasPeriod', () => {
+		const buildChain = (responder) => {
+			const st = { filters: [], orderCols: [] };
+			const chain = {
+				select: (cols) => {
+					st.cols = cols;
+					return chain;
+				},
+				eq: (col, val) => {
+					st.filters.push(['eq', col, val]);
+					return chain;
+				},
+				ilike: (col, val) => {
+					st.filters.push(['ilike', col, val]);
+					return chain;
+				},
+				in: (col, val) => {
+					st.filters.push(['in', col, val]);
+					return chain;
+				},
+				order: (col) => {
+					st.orderCols.push(col);
+					return chain;
+				},
+				range: async () => responder(st),
+				maybeSingle: async () => responder(st),
+				then: (resolve, reject) => Promise.resolve(responder(st)).then(resolve, reject),
+			};
+			return chain;
+		};
+
+		it('merekonstruksi siswa historis dari aktivitas tugas, absensi, dan rapor saat melihat tahun ajaran arsip', async () => {
+			const mockDb = {
+				from: jest.fn((table) =>
+					buildChain((st) => {
+						if (table === 'tahun_ajar') {
+							return { data: { nama: '2026/2027', semester: 1 }, error: null };
+						}
+						if (table === 'kelas') {
+							return { data: { id: 'KLS-7A' }, error: null };
+						}
+						if (table === 'nilai_tugas') {
+							return { data: [{ tugas_id: 'TUG-OLD-1' }], error: null };
+						}
+						if (table === 'nilai_siswa') {
+							return { data: [{ siswa_id: 'S-PROMOTED' }], error: null };
+						}
+						if (table === 'absensi_mapel') {
+							return { data: [{ sesi_id: 'SM-OLD-1' }], error: null };
+						}
+						if (table === 'absensi_mapel_siswa') {
+							return { data: [{ siswa_id: 'S-ALUMNI' }], error: null };
+						}
+						if (table === 'absensi_harian') {
+							return { data: [], error: null };
+						}
+						if (table === 'rapor_nilai_kuantitatif' || table === 'rapor_ketidakhadiran') {
+							return { data: [], error: null };
+						}
+						if (table === 'siswa') {
+							const inFilter = st.filters.find(([op, c]) => op === 'in' && c === 'id')?.[2];
+							const allSiswa = [
+								{ id: 'S-PROMOTED', nis: '1001', nama_lengkap: 'Ahmad Naik Kelas', kelas: 'VIII A', status: 'Aktif' },
+								{ id: 'S-ALUMNI', nis: '1002', nama_lengkap: 'Budi Lulusan', kelas: 'Lulus', status: 'Lulus' },
+								{ id: 'S-NEW', nis: '2001', nama_lengkap: 'Siswa Baru 7A', kelas: 'VII A', status: 'Aktif' },
+							];
+							if (inFilter) {
+								return { data: allSiswa.filter((s) => inFilter.includes(s.id)), error: null };
+							}
+							return { data: allSiswa.filter((s) => s.kelas === 'VII A' && s.status === 'Aktif'), error: null };
+						}
+						return { data: [], error: null };
+					})
+				),
+			};
+
+			const idInfo = await fetchOperationalStudentIdsForKelasPeriod(mockDb, {
+				kelasNama: 'VII A',
+				tahunAjar: '2025/2026',
+			});
+			expect(idInfo.isArchive).toBe(true);
+			expect(idInfo.studentIds.sort()).toEqual(['S-ALUMNI', 'S-PROMOTED']);
+
+			const archiveRes = await fetchOperationalStudentsForKelasPeriod(mockDb, {
+				kelasNama: 'VII A',
+				tahunAjar: '2025/2026',
+			});
+			expect(archiveRes.isArchive).toBe(true);
+			expect(archiveRes.data.map((s) => s.id).sort()).toEqual(['S-ALUMNI', 'S-PROMOTED']);
+
+			const activeRes = await fetchOperationalStudentsForKelasPeriod(mockDb, {
+				kelasNama: 'VII A',
+				tahunAjar: '2026/2027',
+			});
+			expect(activeRes.isArchive).toBe(false);
+			expect(activeRes.data.map((s) => s.id)).toEqual(['S-NEW']);
 		});
 	});
 });

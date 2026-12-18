@@ -8,6 +8,7 @@ import {
 	requireERaporWriteAccess,
 	verifyWaliKelasAccess,
 } from '@/lib/eraporAuth';
+import { resolveActiveAcademicPeriod } from '@/lib/eraporServerUtils';
 
 export const dynamic = 'force-dynamic';
 
@@ -19,9 +20,12 @@ export async function GET(request) {
 		if (authError) return authError;
 
 		const { searchParams } = new URL(request.url);
+		const reqTa = searchParams.get('tahun_ajaran');
+		const reqSem = searchParams.get('semester');
+		const activePeriod = (!reqTa || !reqSem) ? await resolveActiveAcademicPeriod(supabase) : null;
 
-		const tahunAjaran = searchParams.get('tahun_ajaran') || '2026/2027';
-		const semester = parseInt(searchParams.get('semester') || '1', 10);
+		const tahunAjaran = reqTa || activePeriod?.tahunAjar || '2026/2027';
+		const semester = parseInt(reqSem || String(activePeriod?.semester || 1), 10);
 		const kelasId = searchParams.get('kelas_id');
 
 		// 1. Ambil status global lock secara authoritative dari rapor_pengaturan

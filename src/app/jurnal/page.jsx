@@ -548,14 +548,13 @@ export default function JurnalPage() {
 	const teacherAssignments = useMemo(() => {
 		if (userRole !== 'Guru' || guruAssignments.length === 0) return [];
 
-		// Filter berdasarkan tahun ajar & semester aktif terlebih dahulu
+		// Filter berdasarkan tahun ajar (guru_kbm & jadwal berlaku sama untuk Sem 1 & 2)
 		const periodeFiltered = guruAssignments.filter(
-			(a) => (!a.tahun_ajar || a.tahun_ajar === tahunAjar) &&
-			       (!a.semester || Number(a.semester) === Number(semester))
+			(a) => !a.tahun_ajar || a.tahun_ajar === tahunAjar
 		);
 
 		return periodeFiltered.length > 0 ? periodeFiltered : guruAssignments;
-	}, [userRole, guruAssignments, tahunAjar, semester]);
+	}, [userRole, guruAssignments, tahunAjar]);
 
 	// Daftar kelas untuk form modal (khusus kelas yang diajar guru bersangkutan)
 	const formKelasList = useMemo(() => {

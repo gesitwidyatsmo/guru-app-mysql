@@ -17,19 +17,24 @@ import {
 	Cell
 } from 'recharts';
 import { getTodayDateString } from '@/lib/dateUtils';
+import { useAcademic } from '@/context/AcademicContext';
 
 export default function DashboardCharts() {
+	const { buildPeriodeQuery, isLoading: isAcademicLoading } = useAcademic();
 	const [poinData, setPoinData] = useState([]);
 	const [jurnalData, setJurnalData] = useState([]);
 	const [isLoading, setIsLoading] = useState(true);
 
 	useEffect(() => {
+		if (isAcademicLoading) return;
+		const periodeQuery = buildPeriodeQuery();
+
 		const fetchChartData = async () => {
 			try {
 				const [resPoin, resSiswa, resJurnal] = await Promise.all([
-					fetch('/api/poin'),
-					fetch('/api/siswa'),
-					fetch('/api/jurnal') // assuming this gets all jurnals for the teacher
+					fetch(`/api/poin?${periodeQuery}`, { cache: 'no-store' }),
+					fetch(`/api/siswa?${periodeQuery}`, { cache: 'no-store' }),
+					fetch(`/api/jurnal?${periodeQuery}`, { cache: 'no-store' })
 				]);
 
 				if (resPoin.ok && resSiswa.ok && resJurnal.ok) {
@@ -96,7 +101,7 @@ export default function DashboardCharts() {
 		};
 
 		fetchChartData();
-	}, []);
+	}, [buildPeriodeQuery, isAcademicLoading]);
 
 	if (isLoading) {
 		return (

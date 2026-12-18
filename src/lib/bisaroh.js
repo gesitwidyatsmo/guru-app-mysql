@@ -558,3 +558,40 @@ export function getDefaultCutOffRange(cutOffDate = 25) {
 		endDate: toYMD(endDate),
 	};
 }
+
+/**
+ * Menyesuaikan rentang tanggal default Bendahara terhadap periode akademik yang dipilih:
+ * - Periode aktif: rentang cut-off bulanan berjalan.
+ * - Periode arsip: rentang tanggal semester dari master `daftarTahunAjar` (atau Jul-Des / Jan-Jun).
+ */
+export function resolveBendaharaDateRange({
+	isViewingActive = true,
+	tahunAjar = '',
+	semester = 1,
+	daftarTahunAjar = [],
+	cutOffDate = 25,
+} = {}) {
+	if (isViewingActive) {
+		return getDefaultCutOffRange(cutOffDate);
+	}
+	const semNum = parseInt(semester, 10) === 2 ? 2 : 1;
+	const cleanTa = String(tahunAjar || '').trim();
+	const matched = (daftarTahunAjar || []).find(
+		(ta) => String(ta?.nama || '').trim() === cleanTa && Number(ta?.semester) === semNum
+	);
+	if (matched?.tanggal_mulai && matched?.tanggal_selesai) {
+		return {
+			startDate: String(matched.tanggal_mulai).slice(0, 10),
+			endDate: String(matched.tanggal_selesai).slice(0, 10),
+		};
+	}
+	const matchYears = cleanTa.match(/(\d{4})\s*\/\s*(\d{4})/);
+	if (matchYears) {
+		const y1 = Number(matchYears[1]);
+		const y2 = Number(matchYears[2]);
+		return semNum === 2
+			? { startDate: `${y2}-01-01`, endDate: `${y2}-06-30` }
+			: { startDate: `${y1}-07-01`, endDate: `${y1}-12-31` };
+	}
+	return getDefaultCutOffRange(cutOffDate);
+}

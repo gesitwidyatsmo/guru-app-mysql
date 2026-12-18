@@ -1,10 +1,12 @@
 'use client';
 
 import { useState, useEffect, useMemo } from 'react';
+import { useAcademic } from '@/context/AcademicContext';
 import {
 	parseJTM,
 	formatRupiah,
 	getDefaultCutOffRange,
+	resolveBendaharaDateRange,
 	DEFAULT_BISAROH_SETTINGS,
 	normalizeBisarohSettings,
 	getGuruTingkatanInfo,
@@ -16,6 +18,14 @@ import {
 } from '@/lib/crossValidation';
 
 export default function BendaharaJTMPage() {
+	const {
+		buildPeriodeQuery,
+		tahunAjar,
+		semester,
+		isViewingActive,
+		daftarTahunAjar,
+		isLoading: academicLoading,
+	} = useAcademic();
 	const [loading, setLoading] = useState(true);
 	const [users, setUsers] = useState([]);
 	const [journals, setJournals] = useState([]);
@@ -33,15 +43,17 @@ export default function BendaharaJTMPage() {
 	const [selectedGuru, setSelectedGuru] = useState(null);
 
 	useEffect(() => {
+		if (academicLoading) return;
 		const loadData = async () => {
 			setLoading(true);
 			try {
+				const periodeQuery = buildPeriodeQuery();
 				const [resUsers, resJurnal, resKelas, resSettings, resAbsensi] = await Promise.all([
 					fetch('/api/users').catch(() => ({ ok: false })),
-					fetch('/api/jurnal').catch(() => ({ ok: false })),
-					fetch('/api/kelas').catch(() => ({ ok: false })),
+					fetch(`/api/jurnal?${periodeQuery}`).catch(() => ({ ok: false })),
+					fetch(`/api/kelas?${periodeQuery}`).catch(() => ({ ok: false })),
 					fetch('/api/settings?key=bisaroh_settings').catch(() => ({ ok: false })),
-					fetch('/api/absensi-mapel?cross_check=true').catch(() => ({ ok: false })),
+					fetch(`/api/absensi-mapel?cross_check=true&${periodeQuery}`).catch(() => ({ ok: false })),
 				]);
 
 				if (resUsers.ok) {
@@ -59,12 +71,25 @@ export default function BendaharaJTMPage() {
 					setKelas(Array.isArray(data) ? data : []);
 				}
 
+				let nextCutOff = 25;
 				if (resSettings.ok) {
 					const data = await resSettings.json();
 					if (data?.value) {
-						setSettings(normalizeBisarohSettings(data.value));
+						const norm = normalizeBisarohSettings(data.value);
+						nextCutOff = Number(norm?.cut_off_tanggal) || 25;
+						setSettings(norm);
 					}
 				}
+
+				const nextRange = resolveBendaharaDateRange({
+					isViewingActive,
+					tahunAjar,
+					semester,
+					daftarTahunAjar,
+					cutOffDate: nextCutOff,
+				});
+				setStartDate(nextRange.startDate);
+				setEndDate(nextRange.endDate);
 
 				if (resAbsensi.ok) {
 					const data = await resAbsensi.json();
@@ -78,7 +103,7 @@ export default function BendaharaJTMPage() {
 		};
 
 		loadData();
-	}, []);
+	}, [academicLoading, tahunAjar, semester, isViewingActive, daftarTahunAjar, buildPeriodeQuery]);
 
 	// Filter pegawai pengajar / struktural
 	const guruList = useMemo(() => {

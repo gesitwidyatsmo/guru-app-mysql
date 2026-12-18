@@ -57,6 +57,8 @@ export async function GET(req) {
 			const startDate = searchParams.get('startDate') || searchParams.get('start_date');
 			const endDate = searchParams.get('endDate') || searchParams.get('end_date');
 			const guruId = searchParams.get('guru_id');
+			const tahunAjar = searchParams.get('tahun_ajar') || searchParams.get('tahun_ajaran');
+			const semester = searchParams.get('semester');
 
 			// Izinkan query jika mode cross-check atau date range oleh Bendahara/Kepsek/Admin
 			const isCrossAudit =
@@ -77,6 +79,11 @@ export async function GET(req) {
 				if (startDate) query = query.gte('tanggal', startDate);
 				if (endDate) query = query.lte('tanggal', endDate);
 				if (guruId) query = query.eq('guru_id', guruId);
+				if (tahunAjar) query = query.eq('tahun_ajar', tahunAjar);
+				if (semester) {
+					const semNum = parseInt(semester, 10);
+					if (!Number.isNaN(semNum)) query = query.eq('semester', semNum);
+				}
 				if (role === 'Guru' && userId) query = query.eq('guru_id', userId);
 
 				const { data: sessions, error } = await query;

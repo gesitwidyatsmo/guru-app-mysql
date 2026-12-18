@@ -11,7 +11,9 @@ import { useAcademic } from '@/context/AcademicContext';
 
 export default function KurikulumPenugasanPage() {
 	const { role } = useKurikulumAuth();
-	const { tahunAjarAktif, semesterAktif } = useAcademic();
+	const { tahunAjar, tahunAjarAktif, isLoading: isAcademicLoading } = useAcademic();
+	const activeTahunAjar = tahunAjar || tahunAjarAktif || '2026/2027';
+	const isViewingActiveYear = !tahunAjarAktif || activeTahunAjar === tahunAjarAktif;
 	const [penugasanList, setPenugasanList] = useState([]);
 	const [guruList, setGuruList] = useState([]);
 	const [kelasList, setKelasList] = useState([]);
@@ -42,26 +44,14 @@ export default function KurikulumPenugasanPage() {
 			setLoading(true);
 			const supabase = createClient();
 
-			// 1. Ambil data Penugasan KBM
-			const { data: kbmData, error: kbmError } = await supabase.from('guru_kbm').select(`
-				id_kbm, id_user, kelas, mapel, tahun_ajar, semester, users!guru_kbm_id_user_fkey(username, nama_lengkap)
-			`);
-			if (kbmError) throw kbmError;
+			// 1. Ambil data Penugasan KBM per Tahun Ajar (berlaku sama untuk Semester 1 & 2)
+			const resKbm = await fetch(`/api/kbm?tahun_ajar=${encodeURIComponent(activeTahunAjar)}`, {
+				cache: 'no-store',
+			});
+			const kbmData = resKbm.ok ? await resKbm.json() : [];
+			if (!resKbm.ok) throw new Error(kbmData?.error || 'Gagal memuat data penugasan KBM.');
 
-			const formattedKBM = (kbmData || [])
-				.map((r) => ({
-					id_kbm: r.id_kbm,
-					id_user: r.id_user,
-					username: r.users?.username || 'Akun Terhapus',
-					nama_guru: r.users?.nama_lengkap || 'Akun Terhapus',
-					kelas: r.kelas,
-					mapel: r.mapel,
-					tahun_ajar: r.tahun_ajar,
-					semester: r.semester,
-				}))
-				.sort((a, b) => a.nama_guru.localeCompare(b.nama_guru));
-
-			setPenugasanList(formattedKBM);
+			setPenugasanList(Array.isArray(kbmData) ? kbmData : []);
 
 			// 2. Ambil Master Guru, Kelas, Mapel
 			const [resGuru, resKelas, resMapel] = await Promise.all([
@@ -82,23 +72,29 @@ export default function KurikulumPenugasanPage() {
 	};
 
 	useEffect(() => {
-		fetchAllData();
-	}, []);
+		if (!isAcademicLoading) {
+			fetchAllData();
+		}
+	}, [activeTahunAjar, isAcademicLoading]);
 
 	// Handle Submit Penugasan Manual
 	const handleSubmit = async (e) => {
 		e.preventDefault();
+		if (!isViewingActiveYear) {
+			Swal.fire('Mode Arsip Tahun Ajar', `Pindah ke Tahun Ajar Aktif (${tahunAjarAktif}) untuk menambah penugasan baru.`, 'warning');
+			return;
+		}
 		if (!formData.id_user || !formData.kelas || !formData.mapel) {
 			Swal.fire('Form Belum Lengkap', 'Pilih Guru, Kelas, dan Mata Pelajaran!', 'warning');
 			return;
 		}
 
-		// Validasi Duplikasi
+		// Validasi Duplikasi pada tahun ajar yang sedang dibuka
 		const isDuplicate = penugasanList.some(
 			(p) => p.id_user === formData.id_user && p.kelas === formData.kelas && p.mapel === formData.mapel
 		);
 		if (isDuplicate) {
-			Swal.fire('Peringatan Penugasan', 'Guru ini sudah ditugaskan mengajar mapel tersebut di kelas yang sama!', 'warning');
+			Swal.fire('Peringatan Penugasan', `Guru ini sudah ditugaskan mengajar mapel tersebut di kelas yang sama pada TA ${activeTahunAjar}!`, 'warning');
 			return;
 		}
 
@@ -109,8 +105,7 @@ export default function KurikulumPenugasanPage() {
 				headers: { 'Content-Type': 'application/json' },
 				body: JSON.stringify({
 					...formData,
-					tahun_ajar: tahunAjarAktif || '2026/2027',
-					semester: semesterAktif ? parseInt(semesterAktif) : 1,
+					tahun_ajar: activeTahunAjar,
 				}),
 			});
 			const data = await res.json();
@@ -414,6 +409,10 @@ export default function KurikulumPenugasanPage() {
 	// FITUR EKSEKUSI BULK IMPORT
 	// ---------------------------------------------------------------------------
 	const handleExecuteBulkImport = async () => {
+		if (!isViewingActiveYear) {
+			Swal.fire('Mode Arsip Tahun Ajar', `Pindah ke Tahun Ajar Aktif (${tahunAjarAktif}) untuk mengimpor penugasan.`, 'warning');
+			return;
+		}
 		const validRows = importPreviewRows.filter((r) => r.status === 'VALID');
 		if (validRows.length === 0) {
 			Swal.fire('Tidak Ada Data Valid', 'Tidak ada baris penugasan yang siap diimpor.', 'warning');
@@ -438,8 +437,7 @@ export default function KurikulumPenugasanPage() {
 					id_user: r.guru.id_user,
 					kelas: r.kelas,
 					mapel: r.mapel,
-					tahun_ajar: tahunAjarAktif || '2026/2027',
-					semester: semesterAktif ? parseInt(semesterAktif) : 1,
+					tahun_ajar: activeTahunAjar,
 				}));
 
 				const res = await fetch('/api/kbm', {
@@ -523,7 +521,7 @@ export default function KurikulumPenugasanPage() {
 						<span>📋</span> Penugasan Guru KBM
 					</h1>
 					<p className='text-xs sm:text-sm font-bold text-black/80 mt-1 max-w-2xl leading-relaxed'>
-						Plotting resmi pembagian rombel kelas dan mata pelajaran yang diampu oleh dewan guru untuk kalender akademik berjalan.
+						Plotting resmi pembagian rombel kelas dan mata pelajaran untuk TA {activeTahunAjar} (berlaku sama untuk Semester 1 & 2).
 					</p>
 				</div>
 				<div className='flex flex-wrap items-center gap-2.5 shrink-0'>

@@ -15,8 +15,12 @@ import {
 	getExpectedScheduleTimes,
 } from '@/lib/kbmRealtimeUtils';
 import { findConflictingSession } from '@/lib/absensiUtils';
+import { useAcademic } from '@/context/AcademicContext';
 
 export default function JurnalKelasPage() {
+	const { tahunAjar, semester, tahunAjarAktif, semesterAktif, isLoading: isAcademicLoading } = useAcademic();
+	const activeTahunAjar = tahunAjar || tahunAjarAktif || '';
+	const activeSemester = semester || semesterAktif || 1;
 	const router = useRouter();
 	const params = useParams();
 	const classId = params.id;
@@ -162,8 +166,9 @@ export default function JurnalKelasPage() {
 				setLoading(false);
 			}
 		};
+		if (isAcademicLoading) return;
 		fetchData();
-	}, [classId]);
+	}, [classId, activeTahunAjar, activeSemester, isAcademicLoading]);
 
 	useEffect(() => {
 		let lastFocusRefreshAt = Date.now();
@@ -202,6 +207,8 @@ export default function JurnalKelasPage() {
 		try {
 			const supabase = createClient();
 			let query = supabase.from('jurnal').select('*').eq('kelas', clsName).order('tanggal', { ascending: false });
+			if (activeTahunAjar) query = query.eq('tahun_ajar', activeTahunAjar);
+			if (activeSemester) query = query.eq('semester', Number(activeSemester));
 			if (role === 'Guru' && uid) {
 				query = query.eq('guru_id', uid);
 			}
@@ -221,7 +228,7 @@ export default function JurnalKelasPage() {
 		try {
 			const supabase = createClient();
 
-			const { data: allJurnal, error } = await supabase
+			let renumberQ = supabase
 				.from('jurnal')
 				.select('id, tanggal, jam_ke, pertemuan_ke')
 				.eq('kelas', kelas)
@@ -229,6 +236,9 @@ export default function JurnalKelasPage() {
 				.eq('guru_id', userId)
 				.order('tanggal', { ascending: true })
 				.order('jam_ke', { ascending: true });
+			if (activeTahunAjar) renumberQ = renumberQ.eq('tahun_ajar', activeTahunAjar);
+			if (activeSemester) renumberQ = renumberQ.eq('semester', Number(activeSemester));
+			const { data: allJurnal, error } = await renumberQ;
 
 			if (error || !allJurnal || allJurnal.length === 0) return;
 
@@ -575,6 +585,8 @@ export default function JurnalKelasPage() {
 					credentials: 'include',
 					body: JSON.stringify({
 						...insertData,
+						tahun_ajar: tahunAjarAktif,
+						semester: semesterAktif,
 						is_tugas_luar: formData.is_tugas_luar,
 						is_kegiatan_sekolah: formData.is_kegiatan_sekolah,
 						tipe_agenda: formData.tipe_agenda,

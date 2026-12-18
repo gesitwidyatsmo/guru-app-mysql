@@ -5,7 +5,8 @@ import Link from 'next/link';
 import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import { DEFAULT_PROFIL_SEKOLAH, fetchSchoolProfile, drawKopSuratPDF } from '@/lib/pdfKopSurat';
-import { parseJTM, getDefaultCutOffRange } from '@/lib/bisaroh';
+import { parseJTM, getDefaultCutOffRange, resolveBendaharaDateRange } from '@/lib/bisaroh';
+import { useAcademic } from '@/context/AcademicContext';
 import {
 	buildCrossValidationMap,
 	validateJurnalWithAbsensi,
@@ -13,6 +14,14 @@ import {
 } from '@/lib/crossValidation';
 
 export default function KurikulumJTMPage() {
+	const {
+		buildPeriodeQuery,
+		tahunAjar,
+		semester,
+		isViewingActive,
+		daftarTahunAjar,
+		isLoading: academicLoading,
+	} = useAcademic();
 	const [loading, setLoading] = useState(true);
 	const [users, setUsers] = useState([]);
 	const [journals, setJournals] = useState([]);
@@ -39,14 +48,16 @@ export default function KurikulumJTMPage() {
 	const todayYMD = useMemo(() => toYMD(new Date()), []);
 
 	useEffect(() => {
+		if (academicLoading) return;
 		const loadData = async () => {
 			setLoading(true);
 			try {
+				const periodeQuery = buildPeriodeQuery();
 				const [resUsers, resJurnal, resKelas, resAbsensi, prof] = await Promise.all([
 					fetch('/api/users').catch(() => ({ ok: false })),
-					fetch('/api/jurnal').catch(() => ({ ok: false })),
-					fetch('/api/kelas').catch(() => ({ ok: false })),
-					fetch('/api/absensi-mapel?cross_check=true').catch(() => ({ ok: false })),
+					fetch(`/api/jurnal?${periodeQuery}`).catch(() => ({ ok: false })),
+					fetch(`/api/kelas?${periodeQuery}`).catch(() => ({ ok: false })),
+					fetch(`/api/absensi-mapel?cross_check=true&${periodeQuery}`).catch(() => ({ ok: false })),
 					fetchSchoolProfile().catch(() => DEFAULT_PROFIL_SEKOLAH),
 				]);
 
@@ -73,6 +84,15 @@ export default function KurikulumJTMPage() {
 				if (prof) {
 					setSchoolProfile(prof);
 				}
+
+				const nextRange = resolveBendaharaDateRange({
+					isViewingActive,
+					tahunAjar,
+					semester,
+					daftarTahunAjar,
+				});
+				setStartDate(nextRange.startDate);
+				setEndDate(nextRange.endDate);
 			} catch (err) {
 				console.error('Error load JTM data for kurikulum:', err);
 			} finally {
@@ -81,7 +101,7 @@ export default function KurikulumJTMPage() {
 		};
 
 		loadData();
-	}, []);
+	}, [academicLoading, tahunAjar, semester, isViewingActive, daftarTahunAjar, buildPeriodeQuery]);
 
 	// Filter dewan guru
 	const guruList = useMemo(() => {

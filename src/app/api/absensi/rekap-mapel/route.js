@@ -10,6 +10,7 @@ import {
 	verifyTeacherMapelKelasAccess,
 	verifyWaliKelasByNameAccess,
 } from '@/lib/eraporAuth';
+import { fetchOperationalStudentsForKelasPeriod } from '@/lib/eraporServerUtils';
 
 const REKAP_READ_ROLES = new Set([...ACADEMIC_ROLES, 'Kesiswaan']);
 
@@ -25,6 +26,8 @@ export async function GET(request) {
 		const mapel = searchParams.get('mapel');
 		const bulan = searchParams.get('bulan');
 		const tahun = searchParams.get('tahun') || new Date().getFullYear();
+		const tahunAjar = searchParams.get('tahun_ajar') || searchParams.get('tahun_ajaran') || '';
+		const semester = searchParams.get('semester');
 
 		if (!kelas || !mapel || !bulan) {
 			return NextResponse.json({ error: 'Parameter kelas, mapel, dan bulan harus diisi' }, { status: 400 });
@@ -37,6 +40,7 @@ export async function GET(request) {
 				role,
 				userName,
 				kelasNama: kelas,
+				tahunAjar,
 			});
 			if (!isWali) {
 				const isTeacher = await verifyTeacherMapelKelasAccess(supabase, {
@@ -44,6 +48,8 @@ export async function GET(request) {
 					role,
 					kelasNama: kelas,
 					mapelNames: [mapel],
+					tahunAjar,
+					semester,
 				});
 				if (!isTeacher) {
 					return NextResponse.json(
@@ -54,12 +60,14 @@ export async function GET(request) {
 			}
 		}
 
-		// 1. Ambil Data Siswa Aktif
-		const { data: siswaData, error: siswaError } = await supabase
-			.from('siswa')
-			.select('id, nis, nama_lengkap, kelas')
-			.eq('kelas', kelas)
-			.eq('status', 'Aktif');
+		// 1. Ambil daftar siswa kelas pada periode ini (aktif atau rekonstruksi historis saat arsip)
+		const { data: siswaData, error: siswaError } = await fetchOperationalStudentsForKelasPeriod(supabase, {
+			kelasNama: kelas,
+			tahunAjar,
+			semester,
+			columns: ['id', 'nis', 'nama_lengkap', 'kelas'],
+			optionalColumns: [],
+		});
 
 		if (siswaError) throw siswaError;
 
@@ -81,6 +89,11 @@ export async function GET(request) {
 
 		// 2. Ambil Data Absensi Mapel (Sesi)
 		let querySesi = supabase.from('absensi_mapel').select('sesi_id, tanggal, jam_ke').eq('kelas', kelas).eq('mapel', mapel);
+		if (tahunAjar) querySesi = querySesi.eq('tahun_ajar', tahunAjar);
+		if (semester) {
+			const semNum = parseInt(semester, 10);
+			if (!Number.isNaN(semNum)) querySesi = querySesi.eq('semester', semNum);
+		}
 
 		if (bulan !== 'all') {
 			const b = parseInt(bulan, 10);

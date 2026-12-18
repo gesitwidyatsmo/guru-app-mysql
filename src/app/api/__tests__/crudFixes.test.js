@@ -39,6 +39,7 @@ jest.mock('@/lib/eraporAuth', () => ({
 
 jest.mock('@/lib/eraporServerUtils', () => ({
 	fetchPeriodKbmAndJadwal: jest.fn(async () => ({ kbmRows: [], jadwalRows: [] })),
+	fetchOperationalStudentIdsForKelasPeriod: jest.fn(async () => ({ isArchive: false, studentIds: null })),
 }));
 
 jest.mock('@/lib/geofenceServer', () => ({
@@ -152,6 +153,7 @@ describe('CRUD fixes & silent 0-row / no-store guards', () => {
 
 		let capturedUpdate = null;
 		let deletedOldWali = false;
+		let deleteWaliEqCalls = [];
 		let insertedWaliRow = null;
 
 		mockAdminFrom.mockImplementation((table) => {
@@ -173,7 +175,12 @@ describe('CRUD fixes & silent 0-row / no-store guards', () => {
 				return {
 					delete: jest.fn(() => {
 						deletedOldWali = true;
-						return makeChain({ data: [], error: null });
+						const delChain = makeChain({ data: [], error: null });
+						delChain.eq = jest.fn((col, val) => {
+							deleteWaliEqCalls.push([col, val]);
+							return delChain;
+						});
+						return delChain;
 					}),
 					select: jest.fn(() => makeChain({ data: null, error: null })),
 					insert: jest.fn((rows) => {
@@ -198,6 +205,7 @@ describe('CRUD fixes & silent 0-row / no-store guards', () => {
 			wali_kelas: 'Ustadz Baru',
 		});
 		expect(deletedOldWali).toBe(true);
+		expect(deleteWaliEqCalls).toContainEqual(['tahun_ajar_id', 'TA-1']);
 		expect(insertedWaliRow).toEqual({
 			user_id: 'USR-BARU',
 			id_kelas: 'KLS-1',
@@ -321,5 +329,54 @@ describe('CRUD fixes & silent 0-row / no-store guards', () => {
 			})
 		);
 		expect(resJurnalDel.status).toBe(403);
+	});
+
+	test('GET /api/kelas overrides id_wali_kelas and wali_kelas from historical wali_kelas when archive tahun_ajar is requested', async () => {
+		mockGetERaporAuth.mockResolvedValue({ userId: 'USR-BEN', role: 'Bendahara', userName: 'Bendahara' });
+
+		mockAdminFrom.mockImplementation((table) => {
+			if (table === 'kelas') {
+				return makeChain({
+					data: [
+						{
+							id: 'KLS-1',
+							nama_kelas: 'VII A',
+							id_wali_kelas: 'USR-BARU',
+							users: { nama_lengkap: 'Ustadz Baru' },
+						},
+					],
+					error: null,
+				});
+			}
+			if (table === 'tahun_ajar') {
+				return makeChain({ data: [{ id: 'TA-2025', nama: '2025/2026', is_aktif: false }], error: null });
+			}
+			if (table === 'wali_kelas') {
+				return makeChain({
+					data: [
+						{
+							id_kelas: 'KLS-1',
+							user_id: 'USR-LAMA',
+							users: { nama_lengkap: 'Ustadz Lama' },
+						},
+					],
+					error: null,
+				});
+			}
+			return makeChain({ data: [], error: null });
+		});
+
+		const resArchive = await getKelas(makeReq('http://localhost/api/kelas?tahun_ajar=2025/2026'));
+		expect(resArchive.status).toBe(200);
+		const json = await resArchive.json();
+		expect(json).toEqual([
+			{
+				id: 'KLS-1',
+				kelas: 'VII A',
+				nama_kelas: 'VII A',
+				id_wali_kelas: 'USR-LAMA',
+				wali_kelas: 'Ustadz Lama',
+			},
+		]);
 	});
 });

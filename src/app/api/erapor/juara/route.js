@@ -36,11 +36,16 @@ export async function GET(request) {
 		const authError = requireERaporRole(auth);
 		if (authError) return authError;
 
+		const { searchParams } = new URL(request.url);
+		let tahunAjaran = searchParams.get('tahun_ajaran');
+		let semester = parseInt(searchParams.get('semester') || '0', 10);
+
 		// Hanya Admin/Kurikulum/Kepala Sekolah atau Wali Kelas yang berhak mengakses rekap juara
 		if (!PRIVILEGED_ROLES.has(auth.role)) {
 			const waliClasses = await getWaliClassesForUser(supabase, {
 				userId: auth.userId,
 				userName: auth.userName,
+				tahunAjar: tahunAjaran || '',
 			});
 			if (!waliClasses || waliClasses.length === 0) {
 				return NextResponse.json(
@@ -49,10 +54,6 @@ export async function GET(request) {
 				);
 			}
 		}
-
-		const { searchParams } = new URL(request.url);
-		let tahunAjaran = searchParams.get('tahun_ajaran');
-		let semester = parseInt(searchParams.get('semester') || '0', 10);
 
 		if (!tahunAjaran || !semester) {
 			const { data: taAktif } = await supabase

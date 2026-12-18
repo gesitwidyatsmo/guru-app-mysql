@@ -9,7 +9,7 @@ import {
 	requireERaporRole,
 	verifyWaliKelasByNameAccess,
 } from '@/lib/eraporAuth';
-import { fetchPeriodKbmAndJadwal } from '@/lib/eraporServerUtils';
+import { fetchOperationalStudentsForKelasPeriod, fetchPeriodKbmAndJadwal } from '@/lib/eraporServerUtils';
 
 const REKAP_READ_ROLES = new Set([...ACADEMIC_ROLES, 'Kesiswaan']);
 
@@ -24,6 +24,8 @@ export async function GET(request) {
 		const kelas = searchParams.get('kelas');
 		const bulan = searchParams.get('bulan') || 'all';
 		const tahun = searchParams.get('tahun') || new Date().getFullYear();
+		const tahunAjar = searchParams.get('tahun_ajar') || searchParams.get('tahun_ajaran') || '';
+		const semester = searchParams.get('semester');
 
 		if (!kelas) {
 			return NextResponse.json({ error: 'Parameter kelas harus diisi' }, { status: 400 });
@@ -36,11 +38,14 @@ export async function GET(request) {
 				role,
 				userName,
 				kelasNama: kelas,
+				tahunAjar,
 			});
 			if (!isWali) {
 				const { kbmRows, jadwalRows } = await fetchPeriodKbmAndJadwal(supabase, {
 					userId,
 					kelas,
+					tahunAjar,
+					semester,
 					selectFields: 'kelas, tahun_ajar, semester',
 				});
 				if (kbmRows.length === 0 && jadwalRows.length === 0) {
@@ -52,30 +57,16 @@ export async function GET(request) {
 			}
 		}
 
-		// 1. Ambil data siswa aktif (diurutkan berdasarkan nomor_absen, fallback nama_lengkap)
-		let siswaData = null;
-		let { data: sData, error: siswaError } = await supabase
-			.from('siswa')
-			.select('id, nis, nama_lengkap, kelas, nomor_absen')
-			.eq('kelas', kelas)
-			.eq('status', 'Aktif')
-			.order('nomor_absen', { ascending: true, nullsFirst: false })
-			.order('nama_lengkap', { ascending: true });
-
-		if (siswaError && (siswaError.code === '42703' || siswaError.message?.includes('nomor_absen'))) {
-			const fallback = await supabase
-				.from('siswa')
-				.select('id, nis, nama_lengkap, kelas')
-				.eq('kelas', kelas)
-				.eq('status', 'Aktif')
-				.order('nama_lengkap', { ascending: true });
-			if (fallback.error) throw fallback.error;
-			siswaData = fallback.data;
-		} else if (siswaError) {
-			throw siswaError;
-		} else {
-			siswaData = sData;
-		}
+		// 1. Ambil daftar siswa kelas pada periode ini (aktif atau rekonstruksi historis saat arsip)
+		const { data: siswaData, error: siswaError } = await fetchOperationalStudentsForKelasPeriod(supabase, {
+			kelasNama: kelas,
+			tahunAjar,
+			semester,
+			columns: ['id', 'nis', 'nama_lengkap', 'kelas', 'nomor_absen'],
+			optionalColumns: ['nomor_absen'],
+			orderByAbsen: true,
+		});
+		if (siswaError) throw siswaError;
 
 		const siswaDiKelas = siswaData || [];
 		
@@ -107,21 +98,33 @@ export async function GET(request) {
 		}
 
 		// 3. Ambil Sesi Mapel (Sumber Utama KBM) & Sesi Harian (Jika Ada)
-		const [mapelSesiRes, harianSesiRes] = await Promise.all([
-			supabase
-				.from('absensi_mapel')
-				.select('sesi_id, tanggal, jam_ke, mapel')
-				.eq('kelas', kelas)
-				.gte('tanggal', startDate)
-				.lte('tanggal', endDate)
-				.order('tanggal', { ascending: true }),
-			supabase
-				.from('absensi_harian')
-				.select('sesi_id, tanggal')
-				.eq('kelas', kelas)
-				.gte('tanggal', startDate)
-				.lte('tanggal', endDate),
-		]);
+		let mapelSesiQ = supabase
+			.from('absensi_mapel')
+			.select('sesi_id, tanggal, jam_ke, mapel')
+			.eq('kelas', kelas)
+			.gte('tanggal', startDate)
+			.lte('tanggal', endDate)
+			.order('tanggal', { ascending: true });
+		let harianSesiQ = supabase
+			.from('absensi_harian')
+			.select('sesi_id, tanggal')
+			.eq('kelas', kelas)
+			.gte('tanggal', startDate)
+			.lte('tanggal', endDate);
+
+		if (tahunAjar) {
+			mapelSesiQ = mapelSesiQ.eq('tahun_ajar', tahunAjar);
+			harianSesiQ = harianSesiQ.eq('tahun_ajar', tahunAjar);
+		}
+		if (semester) {
+			const semNum = parseInt(semester, 10);
+			if (!Number.isNaN(semNum)) {
+				mapelSesiQ = mapelSesiQ.eq('semester', semNum);
+				harianSesiQ = harianSesiQ.eq('semester', semNum);
+			}
+		}
+
+		const [mapelSesiRes, harianSesiRes] = await Promise.all([mapelSesiQ, harianSesiQ]);
 
 		const mapelSessions = mapelSesiRes.data || [];
 		const harianSessions = harianSesiRes.data || [];

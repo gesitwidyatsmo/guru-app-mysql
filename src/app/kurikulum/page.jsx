@@ -5,11 +5,14 @@ import Link from 'next/link';
 import Loader from '@/app/components/loading';
 import Swal from 'sweetalert2';
 import AcademicPeriodChip from '@/app/components/AcademicPeriodChip';
+import { useAcademic } from '@/context/AcademicContext';
 import { useKurikulumAuth } from './KurikulumLayoutClient';
 import { getTodayDateString } from '@/lib/dateUtils';
 
 export default function KurikulumDashboard() {
 	const { role, nama } = useKurikulumAuth();
+	const { tahunAjar, tahunAjarAktif, buildPeriodeQuery, isLoading: isAcademicLoading } = useAcademic();
+	const activeTahunAjar = tahunAjar || tahunAjarAktif || '2026/2027';
 	const [loading, setLoading] = useState(true);
 
 	const [guruList, setGuruList] = useState([]);
@@ -25,17 +28,20 @@ export default function KurikulumDashboard() {
 	const hariIni = namaHari[new Date().getDay()];
 
 	useEffect(() => {
+		if (isAcademicLoading) return;
+		const periodeQuery = buildPeriodeQuery();
+
 		const fetchDashboardData = async () => {
 			try {
 				setLoading(true);
 				const [resUsers, resKelas, resMapel, resKbm, resJurnal, resJadwal, resSiswa] = await Promise.all([
-					fetch('/api/users'),
-					fetch('/api/kelas'),
-					fetch('/api/mapel?all=true'),
-					fetch('/api/kbm'),
-					fetch('/api/jurnal'),
-					fetch('/api/jadwal'),
-					fetch('/api/siswa'),
+					fetch('/api/users', { cache: 'no-store' }),
+					fetch(`/api/kelas?${periodeQuery}`, { cache: 'no-store' }),
+					fetch('/api/mapel?all=true', { cache: 'no-store' }),
+					fetch(`/api/kbm?tahun_ajar=${encodeURIComponent(activeTahunAjar)}`, { cache: 'no-store' }),
+					fetch(`/api/jurnal?${periodeQuery}`, { cache: 'no-store' }),
+					fetch(`/api/jadwal?${periodeQuery}`, { cache: 'no-store' }),
+					fetch(`/api/siswa?${periodeQuery}`, { cache: 'no-store' }),
 				]);
 
 				if (resUsers.ok) setGuruList((await resUsers.json()).filter((u) => u.role === 'Guru'));
@@ -54,7 +60,7 @@ export default function KurikulumDashboard() {
 		};
 
 		fetchDashboardData();
-	}, []);
+	}, [activeTahunAjar, buildPeriodeQuery, isAcademicLoading]);
 
 	// Jurnal Hari Ini
 	const jurnalHariIni = useMemo(() => {

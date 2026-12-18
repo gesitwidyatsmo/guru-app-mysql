@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { createClient } from '@/utils/supabase/server';
 import { supabaseAdmin } from '@/utils/supabase/admin';
 import { checkClassLock, getKKTPForMapel, fetchSiswaSafe } from '@/utils/erapor';
-import { persistKuantitatifGrades, validateStudentIdsBelongToKelas } from '@/lib/eraporServerUtils';
+import { persistKuantitatifGrades, resolveActiveAcademicPeriod, validateStudentIdsBelongToKelas } from '@/lib/eraporServerUtils';
 import { isNonAcademicTask } from '@/lib/penilaianUtils';
 import {
 	EDIT_PRIVILEGED_ROLES,
@@ -25,8 +25,11 @@ export async function GET(request) {
 		const { searchParams } = new URL(request.url);
 		const kelasId = searchParams.get('kelas_id');
 		const mapelId = searchParams.get('mapel_id');
-		const semester = parseInt(searchParams.get('semester') || '1', 10);
-		const tahunAjaran = searchParams.get('tahun_ajaran');
+		const reqSem = parseInt(searchParams.get('semester') || '0', 10);
+		const reqTa = searchParams.get('tahun_ajaran') || searchParams.get('tahun_ajar');
+		const activePeriod = !reqTa || !reqSem ? await resolveActiveAcademicPeriod(supabase) : null;
+		const tahunAjaran = reqTa || activePeriod?.tahunAjar || '';
+		const semester = reqSem || activePeriod?.semester || 1;
 
 		if (!kelasId) {
 			return NextResponse.json({ error: 'kelas_id wajib disertakan' }, { status: 400 });
@@ -210,7 +213,7 @@ export async function GET(request) {
 
 		const lockInfo = await checkClassLock(supabase, {
 			kelasId,
-			tahunAjaran: tahunAjaran || '2026/2027',
+			tahunAjaran,
 			semester,
 		});
 

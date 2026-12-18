@@ -96,9 +96,24 @@ export async function getKKTPForMapel(supabase, { mapelId, namaKelas, tahunAjara
  * @returns {Promise<{ isLocked: boolean, isGlobal: boolean, lockedByName: string }>}
  */
 export async function checkClassLock(supabase, { kelasId, kelas_id, tahunAjaran, tahun_ajaran, semester }) {
-	const sem = parseInt(semester || '1', 10);
-	const ta = tahunAjaran || tahun_ajaran || '2026/2027';
 	const targetKelasId = kelasId || kelas_id;
+	let sem = semester ? parseInt(semester, 10) : null;
+	let ta = tahunAjaran || tahun_ajaran || '';
+	if (targetKelasId && (!ta || !sem)) {
+		try {
+			const { data: activeTa } = await supabase
+				.from('tahun_ajar')
+				.select('nama, semester')
+				.eq('is_aktif', true)
+				.maybeSingle?.();
+			if (!ta && activeTa?.nama) ta = activeTa.nama;
+			if (!sem && activeTa?.semester) sem = parseInt(activeTa.semester, 10);
+		} catch {
+			// ignore mock without maybeSingle
+		}
+	}
+	sem = sem || 1;
+	ta = ta || '2026/2027';
 
 	// 1. Cek kunci global Kurikulum (authoritative dari rapor_pengaturan jika baris tersedia)
 	let resolvedGlobalFromDb = false;

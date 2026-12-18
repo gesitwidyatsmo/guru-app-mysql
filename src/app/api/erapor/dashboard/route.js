@@ -50,6 +50,7 @@ export async function GET(request) {
 			waliKelasList = await getWaliClassesForUser(supabase, {
 				userId,
 				userName: auth.userName,
+				tahunAjar: tahunAjaran || '',
 			});
 			const targetKls = waliKelasList[0] || null;
 			if (targetKls) {

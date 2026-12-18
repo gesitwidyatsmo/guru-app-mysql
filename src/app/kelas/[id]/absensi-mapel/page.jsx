@@ -14,8 +14,10 @@ import { isWithinGeofence, formatDistance } from '@/lib/haversine';
 import GeofenceStatusCard from '@/app/components/GeofenceStatusCard';
 import ModalSplitSesi from '@/app/components/ModalSplitSesi';
 import { getTimeWIB } from '@/lib/kbmRealtimeUtils';
+import { useAcademic } from '@/context/AcademicContext';
 
 export default function KelasAbsensiMapelPage() {
+	const { buildPeriodeQuery, isLoading: isAcademicLoading } = useAcademic();
 	const params = useParams();
 	const classId = params.id;
 	const router = useRouter();
@@ -87,9 +89,17 @@ export default function KelasAbsensiMapelPage() {
 
 	// 1. Fetch Master Data
 	useEffect(() => {
+		if (isAcademicLoading) return;
+		const periodeQuery = buildPeriodeQuery();
 		const fetchAll = async () => {
 			try {
-				const [resKelas, resMapel, resStatus, resSiswa, resPoin] = await Promise.all([fetch('/api/kelas'), fetch('/api/mapel'), fetch('/api/status-absensi'), fetch('/api/siswa'), fetch('/api/poin')]);
+				const [resKelas, resMapel, resStatus, resSiswa, resPoin] = await Promise.all([
+					fetch(`/api/kelas?${periodeQuery}`),
+					fetch(`/api/mapel?${periodeQuery}`),
+					fetch('/api/status-absensi'),
+					fetch(`/api/siswa?${periodeQuery}`),
+					fetch(`/api/poin?${periodeQuery}`),
+				]);
 				const dataKelasAll = resKelas.ok ? await resKelas.json() : [];
 				const dataMapel = resMapel.ok ? await resMapel.json() : [];
 				const dataStatus = resStatus.ok ? await resStatus.json() : [];
@@ -147,7 +157,7 @@ export default function KelasAbsensiMapelPage() {
 			}
 		};
 		if (classId) fetchAll();
-	}, [classId]);
+	}, [classId, buildPeriodeQuery, isAcademicLoading]);
 
 	const siswaKelasIni = useMemo(() => {
 		const filtered = siswaList.filter((s) => String(s.kelas).trim() === String(selectedKelas).trim());
@@ -195,9 +205,10 @@ export default function KelasAbsensiMapelPage() {
 				mapel: selectedMapel,
 				tanggal: tanggal,
 			});
+			const periodeQuery = buildPeriodeQuery();
 			const [resMapel, resAll] = await Promise.all([
-				fetch(`/api/absensi-mapel?${params.toString()}`, { cache: 'no-store' }),
-				fetch(`/api/absensi-mapel?kelas=${encodeURIComponent(selectedKelas)}&tanggal=${encodeURIComponent(tanggal)}&all_mapel=true`, { cache: 'no-store' }),
+				fetch(`/api/absensi-mapel?${params.toString()}&${periodeQuery}`, { cache: 'no-store' }),
+				fetch(`/api/absensi-mapel?kelas=${encodeURIComponent(selectedKelas)}&tanggal=${encodeURIComponent(tanggal)}&all_mapel=true&${periodeQuery}`, { cache: 'no-store' }),
 			]);
 
 			if (resMapel.ok) {
@@ -220,7 +231,7 @@ export default function KelasAbsensiMapelPage() {
 		} finally {
 			setLoadingSesiHariIni(false);
 		}
-	}, [selectedKelas, selectedMapel, tanggal]);
+	}, [selectedKelas, selectedMapel, tanggal, buildPeriodeQuery]);
 
 	useEffect(() => {
 		fetchSesiHariIni();
@@ -241,7 +252,7 @@ export default function KelasAbsensiMapelPage() {
 				tanggal: tanggal,
 				jam_ke: targetJam,
 			});
-			const res = await fetch(`/api/absensi-mapel?${params.toString()}`, { cache: 'no-store' });
+			const res = await fetch(`/api/absensi-mapel?${params.toString()}&${buildPeriodeQuery()}`, { cache: 'no-store' });
 
 			if (res.ok) {
 				const data = await res.json();
@@ -282,7 +293,7 @@ export default function KelasAbsensiMapelPage() {
 		} catch (err) {
 			console.error('Error checking absensi:', err);
 		}
-	}, [selectedKelas, selectedMapel, tanggal, siswaKelasIni, statusList]);
+	}, [selectedKelas, selectedMapel, tanggal, siswaKelasIni, statusList, buildPeriodeQuery]);
 
 	// Trigger cek detail absensi setiap jamKe diubah
 	useEffect(() => {

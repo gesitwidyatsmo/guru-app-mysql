@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { createClient } from '@/utils/supabase/server';
 import { getTodayDateString } from '@/lib/dateUtils';
+import { resolveActiveAcademicPeriod } from '@/lib/eraporServerUtils';
 
 export const dynamic = 'force-dynamic';
 
@@ -116,6 +117,7 @@ export async function POST(req) {
 		
 		const supabase = await createClient();
 		const newId = generateId();
+		const activePeriod = (!body.tahun_ajar || !body.semester) ? await resolveActiveAcademicPeriod(supabase) : null;
 
 		const { error } = await supabase.from('grup').insert({
 			id: newId,
@@ -125,8 +127,8 @@ export async function POST(req) {
 			mapel_id: body.mapel_id || '-',
 			tanggal: getTodayDateString(),
 			data_json: body.data_grup,
-			tahun_ajar: body.tahun_ajar || '2026/2027',
-			semester: body.semester ? parseInt(body.semester) : 1,
+			tahun_ajar: body.tahun_ajar || activePeriod?.tahunAjar || '2026/2027',
+			semester: body.semester ? parseInt(body.semester, 10) : (activePeriod?.semester || 1),
 		});
 
 		if (error) throw error;

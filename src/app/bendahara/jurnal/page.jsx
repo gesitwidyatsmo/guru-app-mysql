@@ -2,10 +2,12 @@
 
 import { useState, useEffect, useMemo } from 'react';
 import Link from 'next/link';
+import { useAcademic } from '@/context/AcademicContext';
 import { parseJTM } from '@/lib/bisaroh';
 import { buildCrossValidationMap, validateJurnalWithAbsensi } from '@/lib/crossValidation';
 
 export default function BendaharaJurnalPage() {
+	const { buildPeriodeQuery, tahunAjar, semester, isLoading: academicLoading } = useAcademic();
 	const [loading, setLoading] = useState(true);
 	const [journals, setJournals] = useState([]);
 	const [users, setUsers] = useState([]);
@@ -28,13 +30,15 @@ export default function BendaharaJurnalPage() {
 	const itemsPerPage = 15;
 
 	useEffect(() => {
+		if (academicLoading) return;
 		const loadData = async () => {
 			setLoading(true);
 			try {
+				const periodeQuery = buildPeriodeQuery();
 				const [resJurnal, resUsers, resAbsensi] = await Promise.all([
-					fetch('/api/jurnal').catch(() => ({ ok: false })),
+					fetch(`/api/jurnal?${periodeQuery}`).catch(() => ({ ok: false })),
 					fetch('/api/users').catch(() => ({ ok: false })),
-					fetch('/api/absensi-mapel?cross_check=true').catch(() => ({ ok: false })),
+					fetch(`/api/absensi-mapel?cross_check=true&${periodeQuery}`).catch(() => ({ ok: false })),
 				]);
 
 				if (resJurnal.ok) {
@@ -59,7 +63,7 @@ export default function BendaharaJurnalPage() {
 		};
 
 		loadData();
-	}, []);
+	}, [academicLoading, tahunAjar, semester, buildPeriodeQuery]);
 
 	// Guru map for quick lookup
 	const guruMap = useMemo(() => {

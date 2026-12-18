@@ -5,8 +5,10 @@ import { useParams, useRouter } from 'next/navigation';
 import Swal from 'sweetalert2';
 import Loader from '@/app/components/loading';
 import { getTodayDateString } from '@/lib/dateUtils';
+import { useAcademic } from '@/context/AcademicContext';
 
 export default function PoinKelasPage() {
+	const { tahunAjarAktif, semesterAktif, buildPeriodeQuery, isViewingActive, isLoading: isAcademicLoading } = useAcademic();
 	const params = useParams();
 	const router = useRouter();
 	const classId = params.id;
@@ -46,7 +48,7 @@ export default function PoinKelasPage() {
 
 	// --- Fetch Data ---
 	useEffect(() => {
-		if (!classId) return;
+		if (!classId || isAcademicLoading) return;
 
 		const initData = async () => {
 			try {
@@ -94,11 +96,11 @@ export default function PoinKelasPage() {
 		};
 
 		initData();
-	}, [classId, router]);
+	}, [classId, router, fetchPoin, isAcademicLoading]);
 
 	const fetchPoin = useCallback(async (namaKelas) => {
 		try {
-			const res = await fetch(`/api/poin?kelas=${encodeURIComponent(namaKelas)}`, { cache: 'no-store' });
+			const res = await fetch(`/api/poin?kelas=${encodeURIComponent(namaKelas)}&${buildPeriodeQuery()}`, { cache: 'no-store' });
 			if (res.ok) {
 				const data = await res.json();
 				setPoinList(data);
@@ -106,7 +108,7 @@ export default function PoinKelasPage() {
 		} catch (error) {
 			console.error('Gagal load poin:', error);
 		}
-	}, []);
+	}, [buildPeriodeQuery]);
 
 	// --- Handlers ---
 	const handleOpenModal = (item = null) => {
@@ -168,9 +170,17 @@ export default function PoinKelasPage() {
 
 	const handleSubmit = async (e) => {
 		e.preventDefault();
+		if (!isViewingActive) {
+			Swal.fire('Mode Arsip', 'Pindah ke periode aktif untuk mencatat poin baru.', 'warning');
+			return;
+		}
 		setSaving(true);
 
-		const payload = { ...formData };
+		const payload = {
+			...formData,
+			tahun_ajar: tahunAjarAktif,
+			semester: semesterAktif,
+		};
 
 		try {
 			const res = await fetch('/api/poin', {
@@ -417,7 +427,7 @@ export default function PoinKelasPage() {
 																)}
 																{poin.keterangan && (
 																	<span className='bg-[#F5C518] px-2 py-1 border-[3px] border-[#0D0D0D] text-[10px] font-bold uppercase tracking-widest text-[#0D0D0D] shadow-[2px_2px_0px_0px_#0D0D0D] truncate max-w-[200px]'>
-																		"{poin.keterangan}"
+																		&ldquo;{poin.keterangan}&rdquo;
 																	</span>
 																)}
 															</div>

@@ -2,13 +2,8 @@ import { NextResponse } from 'next/server';
 import { createClient } from '@/utils/supabase/server';
 import { supabaseAdmin } from '@/utils/supabase/admin';
 import { buildKktpLookup, isNonAcademicTask } from '@/lib/penilaianUtils';
-import {
-	ACADEMIC_ROLES,
-	getERaporAuth,
-	PRIVILEGED_ROLES,
-	requireERaporRole,
-	verifyWaliKelasByNameAccess,
-} from '@/lib/eraporAuth';
+import { ACADEMIC_ROLES, getERaporAuth, PRIVILEGED_ROLES, requireERaporRole, verifyWaliKelasByNameAccess } from '@/lib/eraporAuth';
+import { fetchEffectiveKktpList, resolveActiveAcademicPeriod } from '@/lib/eraporServerUtils';
 
 const RIWAYAT_READ_ROLES = new Set([...ACADEMIC_ROLES, 'Kesiswaan']);
 
@@ -159,15 +154,12 @@ export async function GET(req) {
 				.sort((a, b) => new Date(b.tanggal || 0) - new Date(a.tanggal || 0));
 		}
 
-		let kktpQuery = supabase
-			.from('kurikulum_kktp')
-			.select('*, mapel:mapel_id(id, mapel)');
-		if (tahunAjar) kktpQuery = kktpQuery.eq('tahun_ajar_id', tahunAjar);
-		if (semester) {
-			const semNum = parseInt(semester, 10);
-			if (!Number.isNaN(semNum)) kktpQuery = kktpQuery.eq('semester', semNum);
-		}
-		const { data: kktpRows } = await kktpQuery;
+		const activePeriod = (!tahunAjar || !semester) ? await resolveActiveAcademicPeriod(supabase) : null;
+		const { data: kktpRows } = await fetchEffectiveKktpList(supabase, {
+			tahunAjar: tahunAjar || activePeriod?.tahunAjar || '',
+			semester: semester ? parseInt(semester, 10) : (activePeriod?.semester || 1),
+			selectCols: '*, mapel:mapel_id(id, mapel)',
+		});
 		const kktpMap = buildKktpLookup(kktpRows || []);
 
 		return NextResponse.json({

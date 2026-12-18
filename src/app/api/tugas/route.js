@@ -12,6 +12,7 @@ import {
 	requireERaporWriteAccess,
 	verifyWaliKelasByNameAccess,
 } from '@/lib/eraporAuth';
+import { resolveActiveAcademicPeriod } from '@/lib/eraporServerUtils';
 
 function generateId() {
 	return 'TGS-' + Math.random().toString(36).substring(2, 11);
@@ -41,6 +42,7 @@ export async function POST(req) {
 		}
 
 		const tugasId = generateId();
+		const activePeriod = (!tahun_ajar || !semester) ? await resolveActiveAcademicPeriod(db) : null;
 		
 		// 1. Insert header to nilai_tugas
 		const { error: tugasError } = await db.from('nilai_tugas').insert({
@@ -52,8 +54,8 @@ export async function POST(req) {
 			kelas,
 			mapel,
 			tanggal,
-			tahun_ajar: tahun_ajar || '2026/2027',
-			semester: semester ? parseInt(semester, 10) : 1,
+			tahun_ajar: tahun_ajar || activePeriod?.tahunAjar || '2026/2027',
+			semester: semester ? parseInt(semester, 10) : (activePeriod?.semester || 1),
 		});
 
 		if (tugasError) throw tugasError;
