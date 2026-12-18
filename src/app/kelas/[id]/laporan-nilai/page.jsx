@@ -12,7 +12,7 @@ export default function LaporanPage() {
 	const params = useParams();
 	const router = useRouter();
 	const { id } = params;
-	const { tahunAjar, semester } = useAcademic();
+	const { tahunAjar, semester, isLoading: isAcademicLoading } = useAcademic();
 
 	// State Data
 	const [kelasInfo, setKelasInfo] = useState(null);
@@ -51,7 +51,7 @@ export default function LaporanPage() {
 
 	// --- 1. Fetch Data Initial with Authorization Check ---
 	useEffect(() => {
-		if (!id) return;
+		if (!id || isAcademicLoading || !tahunAjar || !semester) return;
 
 		const init = async () => {
 			setAuthLoading(true);
@@ -193,13 +193,13 @@ export default function LaporanPage() {
 		};
 
 		init();
-	}, [id, tahunAjar, semester]);
+	}, [id, isAcademicLoading, tahunAjar, semester]);
 
 	const [tugasList, setTugasList] = useState([]);
 
 	// --- 2. Fetch Nilai & Daftar Tugas when Mapel / Periode changes ---
 	useEffect(() => {
-		if (!kelasInfo || !selectedMapel || !isAuthorized) {
+		if (isAcademicLoading || !kelasInfo || !selectedMapel || !isAuthorized || !tahunAjar || !semester) {
 			setTugasList([]);
 			setNilaiList([]);
 			return;

@@ -4,7 +4,7 @@ import Loader from '@/app/components/loading';
 import { useAcademic } from '@/context/AcademicContext';
 
 export default function KepsekTahunAjarPage() {
-	const { daftarTahunAjar, tahunAjarAktif, semesterAktif, loading } = useAcademic();
+	const { daftarTahunAjar, tahunAjarAktif, semesterAktif, isLoading: loading } = useAcademic();
 
 	if (loading) {
 		return <Loader />;

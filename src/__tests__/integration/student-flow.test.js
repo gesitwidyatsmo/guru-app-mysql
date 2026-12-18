@@ -1,142 +1,269 @@
 /**
  * Integration tests for student management flow
- * Tests complete workflow: Create → Read → Update → Delete
+ * Tests complete workflow: Create -> Read -> Update -> Delete
  */
 
-import { GET as getStudents, POST as createStudent, PUT as updateStudent, DELETE as deleteStudent } from '@/app/api/siswa/route';
-import { mockGetSheet } from '@/__tests__/utils/mock-sheets';
-import { setupTest, cleanupTest } from '@/__tests__/utils/test-helpers';
+jest.mock('next/server', () => {
+	class MockNextResponse {
+		constructor(body = null, init = {}) {
+			this.body = body;
+			this.status = init.status || 200;
+			this.headers = new Headers(init.headers || {});
+		}
+		async json() {
+			return this.body;
+		}
+		static json(body, init = {}) {
+			return new MockNextResponse(body, init);
+		}
+	}
+	return { NextResponse: MockNextResponse };
+});
 
-jest.mock('@/lib/sheets', () => ({
-  getSheet: jest.fn(),
+jest.mock('@/utils/supabase/server', () => ({
+	createClient: jest.fn(),
 }));
 
-const { getSheet } = require('@/lib/sheets');
+const mockFrom = jest.fn();
+jest.mock('@/utils/supabase/admin', () => ({
+	supabaseAdmin: {
+		from: (...args) => mockFrom(...args),
+	},
+}));
+
+const mockGetERaporAuth = jest.fn();
+const mockRequireSiswaClassWriteAccess = jest.fn();
+jest.mock('@/lib/eraporAuth', () => ({
+	PRIVILEGED_ROLES: new Set(['Admin', 'Kurikulum', 'Kepala Sekolah', 'Superadmin']),
+	getERaporAuth: (...args) => mockGetERaporAuth(...args),
+	getWaliClassesForUser: jest.fn(),
+	requireSiswaClassWriteAccess: (...args) => mockRequireSiswaClassWriteAccess(...args),
+}));
+
+jest.mock('@/lib/eraporServerUtils', () => ({
+	fetchPeriodKbmAndJadwal: jest.fn(),
+	isMissingColumnError: jest.fn(() => false),
+}));
+
+import {
+	GET as getStudents,
+	POST as createStudent,
+	PUT as updateStudent,
+	DELETE as deleteStudent,
+} from '@/app/api/siswa/route';
+
+function createReq(url, { method = 'GET', headers = {}, body = null } = {}) {
+	return {
+		url,
+		method,
+		headers: new Headers(headers),
+		json: async () => (typeof body === 'string' ? JSON.parse(body) : body),
+	};
+}
+
+function createStatefulDb() {
+	const store = {
+		siswa: [],
+		nilai_siswa: [],
+		absensi_harian_siswa: [],
+		absensi_mapel_siswa: [],
+		poin: [],
+	};
+
+	const applyFilters = (rows, filters) =>
+		rows.filter((row) =>
+			filters.every((f) => {
+				if (f.type === 'eq') return row[f.col] === f.val;
+				if (f.type === 'in') return Array.isArray(f.val) && f.val.includes(row[f.col]);
+				return true;
+			})
+		);
+
+	return {
+		store,
+		from(table) {
+			if (!store[table]) store[table] = [];
+			const state = { action: 'select', selectOpts: {}, filters: [], orders: [], payload: null, singleMode: null };
+
+			const execute = () => {
+				const tableRows = store[table];
+				if (state.action === 'insert') {
+					const items = (Array.isArray(state.payload) ? state.payload : [state.payload]).map((r) => ({ ...r }));
+					tableRows.push(...items);
+					return { data: items, error: null };
+				}
+				if (state.action === 'update') {
+					const updated = applyFilters(tableRows, state.filters).map((row) => Object.assign(row, state.payload));
+					return { data: updated, error: null };
+				}
+				if (state.action === 'delete') {
+					const toDelete = new Set(applyFilters(tableRows, state.filters));
+					const deleted = tableRows.filter((r) => toDelete.has(r));
+					store[table] = tableRows.filter((r) => !toDelete.has(r));
+					return { data: deleted, error: null };
+				}
+
+				const matched = applyFilters(tableRows, state.filters).map((r) => ({ ...r }));
+				if (state.selectOpts?.head && state.selectOpts?.count === 'exact') {
+					return { data: null, count: matched.length, error: null };
+				}
+				if (state.singleMode === 'single') {
+					return matched.length > 0
+						? { data: matched[0], error: null }
+						: { data: null, error: { message: 'Not found', code: 'PGRST116' } };
+				}
+				return { data: matched, error: null };
+			};
+
+			const builder = {
+				select(_cols = '*', opts = {}) {
+					state.selectOpts = opts || {};
+					return builder;
+				},
+				insert(payload) {
+					state.action = 'insert';
+					state.payload = payload;
+					return builder;
+				},
+				update(payload) {
+					state.action = 'update';
+					state.payload = payload;
+					return builder;
+				},
+				delete() {
+					state.action = 'delete';
+					return builder;
+				},
+				eq(col, val) {
+					state.filters.push({ type: 'eq', col, val });
+					return builder;
+				},
+				in(col, val) {
+					state.filters.push({ type: 'in', col, val });
+					return builder;
+				},
+				order(col, { ascending = true } = {}) {
+					state.orders.push({ col, ascending });
+					return builder;
+				},
+				single() {
+					state.singleMode = 'single';
+					return Promise.resolve(execute());
+				},
+				then(onFulfilled, onRejected) {
+					return Promise.resolve(execute()).then(onFulfilled, onRejected);
+				},
+			};
+			return builder;
+		},
+	};
+}
 
 describe('Student Management Integration Flow', () => {
-  let mockDoc;
-  let createdStudentId;
+	let db;
 
-  beforeEach(async () => {
-    setupTest();
-    mockDoc = await mockGetSheet();
-    getSheet.mockResolvedValue(mockDoc);
-  });
+	beforeEach(() => {
+		jest.clearAllMocks();
+		mockGetERaporAuth.mockResolvedValue({ userId: 'ADM-1', role: 'Admin', userName: 'Administrator' });
+		mockRequireSiswaClassWriteAccess.mockResolvedValue(null);
+		db = createStatefulDb();
+		mockFrom.mockImplementation((table) => db.from(table));
+	});
 
-  afterEach(() => {
-    cleanupTest();
-  });
+	it('should complete full student lifecycle: create -> read -> update -> delete', async () => {
+		// 1. CREATE
+		const newStudent = {
+			nis: '10001',
+			nama_lengkap: 'Integration Test Student',
+			kelas: '10A',
+			jenis_kelamin: 'Laki-laki',
+			status: 'Aktif',
+		};
 
-  it('should complete full student lifecycle: create → read → update → delete', async () => {
-    // 1. CREATE - Add a new student
-    const newStudent = {
-      nis: '10001',
-      nama_lengkap: 'Integration Test Student',
-      kelas: '10A',
-      jenis_kelamin: 'Laki-laki',
-      status: 'Aktif',
-    };
+		const createResponse = await createStudent(
+			createReq('http://localhost:3000/api/siswa', {
+				method: 'POST',
+				headers: { 'content-type': 'application/json' },
+				body: newStudent,
+			})
+		);
+		const createData = await createResponse.json();
+		expect(createResponse.status).toBe(200);
+		expect(createData.success).toBe(true);
 
-    const createReq = new Request('http://localhost:3000/api/siswa', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify(newStudent),
-    });
+		// 2. READ
+		const readResponse = await getStudents(createReq('http://localhost:3000/api/siswa?kelas=10A'));
+		const students = await readResponse.json();
+		expect(readResponse.status).toBe(200);
+		const foundStudent = students.find((s) => s.nama_lengkap === 'Integration Test Student');
+		expect(foundStudent).toBeDefined();
+		expect(foundStudent.nis).toBe('10001');
+		expect(foundStudent.kelas).toBe('10A');
 
-    const createResponse = await createStudent(createReq);
-    const createData = await createResponse.json();
+		const createdStudentId = foundStudent.id;
 
-    expect(createResponse.status).toBe(200);
-    expect(createData.success).toBe(true);
+		// 3. UPDATE
+		const updateResponse = await updateStudent(
+			createReq('http://localhost:3000/api/siswa', {
+				method: 'PUT',
+				body: {
+					id: createdStudentId,
+					nama_lengkap: 'Updated Test Student',
+					kelas: '11A',
+				},
+			})
+		);
+		const updateData = await updateResponse.json();
+		expect(updateResponse.status).toBe(200);
+		expect(updateData.success).toBe(true);
 
-    // 2. READ - Fetch all students and verify the new student exists
-    const readReq = new Request('http://localhost:3000/api/siswa?kelas=10A');
-    const readResponse = await getStudents(readReq);
-    const students = await readResponse.json();
+		// 4. READ AGAIN
+		const readAgainResponse = await getStudents(createReq('http://localhost:3000/api/siswa?kelas=11A'));
+		const updatedStudents = await readAgainResponse.json();
+		const updatedStudent = updatedStudents.find((s) => s.id === createdStudentId);
+		expect(updatedStudent).toBeDefined();
+		expect(updatedStudent.nama_lengkap).toBe('Updated Test Student');
+		expect(updatedStudent.kelas).toBe('11A');
 
-    expect(readResponse.status).toBe(200);
-    expect(students.length).toBeGreaterThan(0);
-    
-    const foundStudent = students.find(s => s.nama_lengkap === 'Integration Test Student');
-    expect(foundStudent).toBeDefined();
-    expect(foundStudent.nis).toBe('10001');
-    expect(foundStudent.kelas).toBe('10A');
-    
-    createdStudentId = foundStudent.id;
+		// 5. DELETE
+		const deleteResponse = await deleteStudent(
+			createReq(`http://localhost:3000/api/siswa?id=${createdStudentId}`, { method: 'DELETE' })
+		);
+		const deleteData = await deleteResponse.json();
+		expect(deleteResponse.status).toBe(200);
+		expect(deleteData.success).toBe(true);
 
-    // 3. UPDATE - Modify the student's information
-    const updateReq = new Request('http://localhost:3000/api/siswa', {
-      method: 'PUT',
-      body: JSON.stringify({
-        id: createdStudentId,
-        nama_lengkap: 'Updated Test Student',
-        kelas: '11A',
-      }),
-    });
+		// 6. VERIFY DELETION
+		const finalReadResponse = await getStudents(createReq('http://localhost:3000/api/siswa'));
+		const finalStudents = await finalReadResponse.json();
+		expect(finalStudents.find((s) => s.id === createdStudentId)).toBeUndefined();
+	});
 
-    const updateResponse = await updateStudent(updateReq);
-    const updateData = await updateResponse.json();
+	it('should handle concurrent student operations', async () => {
+		const students = [
+			{ nama_lengkap: 'Student A', kelas: '10A' },
+			{ nama_lengkap: 'Student B', kelas: '10A' },
+			{ nama_lengkap: 'Student C', kelas: '10B' },
+		];
 
-    expect(updateResponse.status).toBe(200);
-    expect(updateData.success).toBe(true);
+		const responses = await Promise.all(
+			students.map((student) =>
+				createStudent(
+					createReq('http://localhost:3000/api/siswa', {
+						method: 'POST',
+						headers: { 'content-type': 'application/json' },
+						body: student,
+					})
+				)
+			)
+		);
 
-    // 4. READ AGAIN - Verify the update
-    const readAgainReq = new Request('http://localhost:3000/api/siswa?kelas=11A');
-    const readAgainResponse = await getStudents(readAgainReq);
-    const updatedStudents = await readAgainResponse.json();
+		responses.forEach((response) => {
+			expect(response.status).toBe(200);
+		});
 
-    const updatedStudent = updatedStudents.find(s => s.id === createdStudentId);
-    expect(updatedStudent).toBeDefined();
-    expect(updatedStudent.nama_lengkap).toBe('Updated Test Student');
-    expect(updatedStudent.kelas).toBe('11A');
-
-    // 5. DELETE - Remove the student
-    const deleteReq = new Request(`http://localhost:3000/api/siswa?id=${createdStudentId}`, {
-      method: 'DELETE',
-    });
-
-    const deleteResponse = await deleteStudent(deleteReq);
-    const deleteData = await deleteResponse.json();
-
-    expect(deleteResponse.status).toBe(200);
-    expect(deleteData.success).toBe(true);
-
-    // 6. VERIFY DELETION - Ensure student no longer exists
-    const finalReadReq = new Request('http://localhost:3000/api/siswa');
-    const finalReadResponse = await getStudents(finalReadReq);
-    const finalStudents = await finalReadResponse.json();
-
-    const deletedStudent = finalStudents.find(s => s.id === createdStudentId);
-    expect(deletedStudent).toBeUndefined();
-  });
-
-  it('should handle concurrent student operations', async () => {
-    // Create multiple students concurrently
-    const students = [
-      { nama_lengkap: 'Student A', kelas: '10A' },
-      { nama_lengkap: 'Student B', kelas: '10A' },
-      { nama_lengkap: 'Student C', kelas: '10B' },
-    ];
-
-    const createPromises = students.map(student => 
-      createStudent(new Request('http://localhost:3000/api/siswa', {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify(student),
-      }))
-    );
-
-    const responses = await Promise.all(createPromises);
-    
-    responses.forEach(response => {
-      expect(response.status).toBe(200);
-    });
-
-    // Verify all students were created
-    const readReq = new Request('http://localhost:3000/api/siswa');
-    const readResponse = await getStudents(readReq);
-    const allStudents = await readResponse.json();
-
-    expect(allStudents.length).toBeGreaterThanOrEqual(3);
-  });
+		const readResponse = await getStudents(createReq('http://localhost:3000/api/siswa'));
+		const allStudents = await readResponse.json();
+		expect(allStudents.length).toBeGreaterThanOrEqual(3);
+	});
 });

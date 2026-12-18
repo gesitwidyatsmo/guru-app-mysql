@@ -83,7 +83,7 @@ const getColorByScore = (n) => {
 export default function RiwayatPenilaianPage() {
 	const params = useParams();
 	const id = params?.id;
-	const { tahunAjar, semester, buildPeriodeQuery } = useAcademic();
+	const { tahunAjar, semester, buildPeriodeQuery, isLoading: isAcademicLoading } = useAcademic();
 
 	const [loading, setLoading] = useState(true);
 	const [siswa, setSiswa] = useState(null);
@@ -93,7 +93,7 @@ export default function RiwayatPenilaianPage() {
 	const [filterMapel, setFilterMapel] = useState('Semua');
 
 	useEffect(() => {
-		if (!id) return;
+		if (!id || isAcademicLoading || !tahunAjar || !semester) return;
 
 		const fetchData = async () => {
 			try {
@@ -124,7 +124,7 @@ export default function RiwayatPenilaianPage() {
 		};
 
 		fetchData();
-	}, [id, tahunAjar, semester, buildPeriodeQuery]);
+	}, [id, isAcademicLoading, tahunAjar, semester, buildPeriodeQuery]);
 
 	// Gabungkan tugas wajib kelas dengan nilai siswa agar tugas yang belum dinilai juga terlihat
 	const mergedData = useMemo(() => {

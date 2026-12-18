@@ -3,6 +3,44 @@
 import { useState, useEffect, useMemo, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import Swal from 'sweetalert2';
+import {
+	AlertTriangle,
+	ArrowLeft,
+	ArrowUpRight,
+	BookOpen,
+	Briefcase,
+	Calendar,
+	Check,
+	CheckCircle2,
+	ChevronDown,
+	ClipboardList,
+	Clock,
+	Eye,
+	FileText,
+	Flag,
+	FlaskConical,
+	GraduationCap,
+	HelpCircle,
+	Lightbulb,
+	LocateFixed,
+	MapPin,
+	MessageSquare,
+	Mic,
+	Pencil,
+	Plus,
+	Presentation,
+	RotateCcw,
+	Save,
+	School,
+	Search,
+	ShieldAlert,
+	ShieldCheck,
+	Sparkles,
+	Target,
+	Timer,
+	Trash2,
+	X,
+} from 'lucide-react';
 import Loader from '../components/loading';
 import { createClient } from '@/utils/supabase/client';
 import { useAcademic } from '@/context/AcademicContext';
@@ -21,11 +59,13 @@ import {
 	resolveJamMulaiPresensi,
 } from '@/lib/kbmRealtimeUtils';
 import { findConflictingSession, checkJamOverlap, normalizeJamKe, PRESET_JAM_PELAJARAN } from '@/lib/absensiUtils';
+import { getJadwalHariIni, getAllMergedJadwal, matchOptionCaseInsensitive } from '@/lib/jadwalUtils';
 import { DEFAULT_PROFIL_SEKOLAH, fetchSchoolProfile } from '@/lib/pdfKopSurat';
+import ModalPilihJadwal from '../components/ModalPilihJadwal';
 
 export default function JurnalPage() {
 	const router = useRouter();
-	const { tahunAjar, semester, tahunAjarAktif, semesterAktif, buildPeriodeQuery } = useAcademic();
+	const { tahunAjar, semester, tahunAjarAktif, semesterAktif, buildPeriodeQuery, isLoading: isAcademicLoading } = useAcademic();
 
 	// --- STATE MANAGEMENT ---
 	const [journals, setJournals] = useState([]);
@@ -54,6 +94,10 @@ export default function JurnalPage() {
 	const lastKnownTodayRef = useRef(getTodayDateString());
 	const modalStateRef = useRef({ isModalOpen: false, isEditing: false });
 	modalStateRef.current = { isModalOpen, isEditing };
+	const didAutoOpenQueryRef = useRef(false);
+	const didAutoPromptJadwalRef = useRef(false);
+	const [isJadwalPopupOpen, setIsJadwalPopupOpen] = useState(false);
+	const [userJadwalList, setUserJadwalList] = useState([]);
 
 	// State Deteksi Konflik Jam Mengajar (Tingkat Kelas - Opsi 1)
 	const [existingJournalsToday, setExistingJournalsToday] = useState([]);
@@ -70,12 +114,12 @@ export default function JurnalPage() {
 	const [guruAssignments, setGuruAssignments] = useState([]);
 
 	const METODE_OPTIONS = [
-		{ name: 'Ceramah', icon: '🗣️' },
-		{ name: 'Diskusi', icon: '💬' },
-		{ name: 'Praktikum', icon: '🔬' },
-		{ name: 'Presentasi', icon: '📊' },
-		{ name: 'Tanya Jawab', icon: '❓' },
-		{ name: 'Penugasan', icon: '📝' },
+		{ name: 'Ceramah', icon: Mic },
+		{ name: 'Diskusi', icon: MessageSquare },
+		{ name: 'Praktikum', icon: FlaskConical },
+		{ name: 'Presentasi', icon: Presentation },
+		{ name: 'Tanya Jawab', icon: HelpCircle },
+		{ name: 'Penugasan', icon: ClipboardList },
 	];
 
 	// Factory Form Data (selalu mengevaluasi getTodayDateString() secara dinamis)
@@ -105,24 +149,24 @@ export default function JurnalPage() {
 	const [formData, setFormData] = useState(() => createInitialForm());
 
 	const handleToggleMetode = (methodName) => {
-		const current = (formData.metode || '')
-			.split(',')
-			.map((m) => m.trim())
-			.filter(Boolean);
-		let next;
-		if (current.includes(methodName)) {
-			next = current.filter((m) => m !== methodName);
-		} else {
-			next = [...current, methodName];
-		}
-		setFormData((prev) => ({
-			...prev,
-			metode: next.join(', ') || 'Ceramah',
-		}));
+		setFormData((prev) => {
+			const current = (prev.metode || '')
+				.split(',')
+				.map((m) => m.trim())
+				.filter(Boolean);
+			const next = current.includes(methodName)
+				? current.filter((m) => m !== methodName)
+				: [...current, methodName];
+			return {
+				...prev,
+				metode: next.join(', '),
+			};
+		});
 	};
 
 	// --- 1. FETCH DATA ---
 	useEffect(() => {
+		if (isAcademicLoading || !tahunAjar || !semester) return;
 		const fetchData = async () => {
 			try {
 				const supabase = createClient();
@@ -228,6 +272,26 @@ export default function JurnalPage() {
 
 				const fetchedJournals = await refreshJurnal(currentUserId, currentUserRole);
 
+				// Ambil jadwal mengajar user untuk popup pilih jadwal otomatis
+				let loadedJadwal = [];
+				if (currentUserId && currentUserRole !== 'Kepala Sekolah') {
+					try {
+						const jadwalRes = await fetch(
+							`/api/jadwal?tahun_ajar=${encodeURIComponent(tahunAjar)}&id_user=${encodeURIComponent(currentUserId)}`,
+							{ credentials: 'include', cache: 'no-store' }
+						);
+						if (jadwalRes.ok) {
+							const jadwalJson = await jadwalRes.json();
+							if (Array.isArray(jadwalJson)) {
+								loadedJadwal = jadwalJson;
+								setUserJadwalList(jadwalJson);
+							}
+						}
+					} catch (jadwalErr) {
+						console.warn('Gagal memuat jadwal mengajar:', jadwalErr);
+					}
+				}
+
 				// Ambil pengaturan geofence sekolah
 				try {
 					const geoRes = await fetch('/api/settings?key=geofence');
@@ -243,7 +307,9 @@ export default function JurnalPage() {
 
 				// Auto-open modal from query params
 				const searchParams = new URLSearchParams(window.location.search);
-				if (searchParams.get('action') === 'new') {
+				if (!didAutoOpenQueryRef.current && searchParams.get('action') === 'new') {
+					didAutoOpenQueryRef.current = true;
+					didAutoPromptJadwalRef.current = true;
 					const qMapel = searchParams.get('mapel') || '';
 					const qKelas = searchParams.get('kelas') || '';
 					const qJam = searchParams.get('jam_ke') || '';
@@ -261,6 +327,13 @@ export default function JurnalPage() {
 						pertemuan_ke: suggestion.toString(),
 					});
 					setIsModalOpen(true);
+				} else if (!didAutoPromptJadwalRef.current && currentUserRole !== 'Kepala Sekolah') {
+					const todayNow = getTodayDateString();
+					const todayJadwal = getJadwalHariIni(loadedJadwal, todayNow);
+					if (todayJadwal.length > 0) {
+						didAutoPromptJadwalRef.current = true;
+						setIsJadwalPopupOpen(true);
+					}
 				}
 			} catch (err) {
 				console.error(err);
@@ -269,7 +342,7 @@ export default function JurnalPage() {
 			}
 		};
 		fetchData();
-	}, []);
+	}, [isAcademicLoading, tahunAjar, semester]);
 
 	// Re-fetch jurnal & cek pergantian hari otomatis saat tab/PWA kembali aktif atau melewati tengah malam
 	useEffect(() => {
@@ -289,7 +362,7 @@ export default function JurnalPage() {
 			}
 		};
 
-		if (userId && userRole) {
+		if (!isAcademicLoading && userId && userRole && tahunAjar && semester) {
 			refreshJurnal(userId, userRole);
 		}
 
@@ -305,9 +378,10 @@ export default function JurnalPage() {
 			window.removeEventListener('focus', checkDateRolloverAndRefresh);
 			document.removeEventListener('visibilitychange', handleVisibility);
 		};
-	}, [userId, userRole, tahunAjar, semester]);
+	}, [isAcademicLoading, userId, userRole, tahunAjar, semester]);
 
 	const refreshJurnal = async (uid = userId, role = userRole) => {
+		if (!tahunAjar || !semester) return [];
 		try {
 			const supabase = createClient();
 			let query = supabase.from('jurnal').select('*').order('tanggal', { ascending: false })
@@ -688,6 +762,46 @@ export default function JurnalPage() {
 		setFormData(buildFreshCreateForm(todayStr));
 	};
 
+	const jadwalHariIni = useMemo(
+		() => getJadwalHariIni(userJadwalList, getTodayDateString()),
+		[userJadwalList]
+	);
+	const allMergedJadwal = useMemo(() => getAllMergedJadwal(userJadwalList), [userJadwalList]);
+
+	const handleSelectJadwal = (jadwalItem, existingJournal = null) => {
+		setIsJadwalPopupOpen(false);
+		if (existingJournal) {
+			handleOpenModal(existingJournal);
+			return;
+		}
+		const todayNow = getTodayDateString();
+		lastKnownTodayRef.current = todayNow;
+
+		const resolvedKelas = matchOptionCaseInsensitive(kelasList, jadwalItem.kelas, ['kelas', 'nama_kelas']) || jadwalItem.kelas || '';
+		const resolvedMapel = matchOptionCaseInsensitive(mapelList, jadwalItem.mapel, ['mapel', 'nama_mapel']) || jadwalItem.mapel || '';
+		const resolvedJam = normalizeJamKe(jadwalItem.jam_ke) || jadwalItem.jam_ke || '';
+
+		const existingCount = journals.filter(
+			(j) =>
+				String(j.kelas || '').trim().toLowerCase() === String(resolvedKelas).trim().toLowerCase() &&
+				String(j.mapel || '').trim().toLowerCase() === String(resolvedMapel).trim().toLowerCase()
+		).length;
+
+		setUserLocationStatus(null);
+		setIsEditing(false);
+		setRestoredFromDraft(false);
+		setMatchedAbsensi(null);
+		setFormData({
+			...createInitialForm(todayNow),
+			kelas: resolvedKelas,
+			mapel: resolvedMapel,
+			jam_ke: resolvedJam,
+			tanggal: todayNow,
+			pertemuan_ke: String(existingCount + 1),
+		});
+		setIsModalOpen(true);
+	};
+
 	const handleOpenModal = async (journal = null) => {
 		setUserLocationStatus(null);
 		if (journal) {
@@ -908,6 +1022,14 @@ export default function JurnalPage() {
 
 		// Pencegahan Double Submit Instan
 		if (saving) return;
+		if (!String(formData.metode || '').trim()) {
+			await Swal.fire({
+				icon: 'warning',
+				title: 'Metode Pembelajaran Kosong',
+				text: 'Silakan pilih atau ketik minimal satu metode pembelajaran.',
+			});
+			return;
+		}
 		setSaving(true);
 
 		const normalizedJamKe = normalizeJamKe(formData.jam_ke);
@@ -1057,7 +1179,7 @@ export default function JurnalPage() {
 					solusi: formData.solusi || '',
 					tuntas: !!formData.tuntas,
 				};
-				if (formData.metode) cleanUpdates.metode = formData.metode;
+				cleanUpdates.metode = String(formData.metode || '').trim();
 
 				// Pastikan nilai kolom realtime valid (bukan string kosong "" ke kolom TIME!)
 				if (formData.jam_mulai && String(formData.jam_mulai).trim() !== '') {
@@ -1190,7 +1312,7 @@ export default function JurnalPage() {
 					pertemuan_ke: formData.pertemuan_ke || '',
 					kelas: formData.kelas,
 					mapel: formData.mapel,
-					metode: formData.metode || 'Ceramah',
+					metode: String(formData.metode || '').trim(),
 					materi: formData.materi,
 					kegiatan: finalKegiatan,
 					hambatan: formData.hambatan || '',
@@ -1352,442 +1474,546 @@ export default function JurnalPage() {
 		return <Loader />;
 	}
 
-	return (
-		<div className='min-h-screen bg-[#FFF5F0] bg-[url("data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iMjAiIGhlaWdodD0iMjAiIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyI+PGNpcmNsZSBjeD0iMiIgY3k9IjIiIHI9IjEiIGZpbGw9IiMwMDAwMDAiIGZpbGwtb3BhY2l0eT0iMC4xIi8+PC9zdmc+")] pb-20'>
-			{/* Header Brutalist */}
-			<div className='bg-[#E8451A] border-b-[4px] border-[#0D0D0D] pb-16 pt-10 px-4 sm:px-8 relative overflow-hidden'>
-                {/* Decorative Elements */}
-                <div className='absolute top-4 right-10 w-24 h-24 bg-[#F5C518] border-[4px] border-[#0D0D0D] rounded-full shadow-[4px_4px_0px_0px_#0D0D0D] rotate-12 hidden md:block'></div>
-                <div className='absolute bottom-8 left-1/4 w-12 h-12 bg-[#00A693] border-[4px] border-[#0D0D0D] shadow-[4px_4px_0px_0px_#0D0D0D] -rotate-12 hidden md:block'></div>
+	const todayStr = getTodayDateString();
+	const hasActiveFilters = Boolean(searchQuery || filterKelas !== 'Semua' || filterTanggal);
 
-				<div className='max-w-5xl mx-auto relative z-10'>
-					<div className='flex flex-col md:flex-row md:items-center justify-between gap-6 mb-8'>
-						<div className='flex flex-wrap items-center justify-between sm:justify-start gap-4'>
-							<div className='flex items-center gap-3 sm:gap-4'>
-								<button
-									onClick={() => router.back()}
-									className='p-2.5 sm:p-3 bg-white border-[3px] sm:border-[4px] border-[#0D0D0D] shadow-[4px_4px_0px_0px_#0D0D0D] sm:shadow-[6px_6px_0px_0px_#0D0D0D] text-[#0D0D0D] hover:-translate-y-1 hover:-translate-x-1 hover:shadow-[8px_8px_0px_0px_#0D0D0D] active:translate-y-1 active:translate-x-1 active:shadow-none transition-all rounded-none shrink-0'>
-									<svg className='w-6 h-6 sm:w-8 sm:h-8' fill='none' stroke='currentColor' strokeWidth={4} viewBox='0 0 24 24'><path strokeLinecap='round' strokeLinejoin='round' d='M15 19l-7-7 7-7'/></svg>
-								</button>
-								<div>
-									<h1 className='text-3xl sm:text-4xl md:text-5xl font-black text-white uppercase tracking-widest drop-shadow-[4px_4px_0px_#0D0D0D] mb-1 sm:mb-2'>Jurnal Guru</h1>
-									<p className='text-white font-black tracking-widest uppercase bg-[#0D0D0D] inline-block px-3 py-1 border-[2px] border-white text-xs sm:text-sm'>Catat aktivitas harian</p>
+	return (
+		<div className='min-h-[100dvh] bg-[var(--background)] theme-calm-nordic pb-12 font-sans'>
+			{/* --- Header & Integrated Filter --- */}
+			<header className='bg-white border-b-[3px] border-[#18181B]'>
+				<div className='max-w-5xl mx-auto px-4 py-4 sm:py-5 flex flex-col gap-4'>
+					{/* Top Bar: Back + Title + Period + Primary CTA */}
+					<div className='flex flex-col sm:flex-row sm:items-center justify-between gap-3'>
+						<div className='flex items-center gap-3 min-w-0'>
+							<button
+								type='button'
+								onClick={() => router.back()}
+								aria-label='Kembali'
+								className='w-11 h-11 bg-[#F6F4EF] hover:bg-[#F2CC8F] border-2 border-[#18181B] rounded-xl shadow-[3px_3px_0px_0px_#18181B] hover:-translate-x-[1px] hover:-translate-y-[1px] hover:shadow-[4px_4px_0px_0px_#18181B] active:translate-x-[1px] active:translate-y-[1px] active:shadow-none transition-all flex items-center justify-center shrink-0 cursor-pointer text-[#18181B]'>
+								<ArrowLeft className='w-5 h-5' strokeWidth={2.5} />
+							</button>
+							<div className='min-w-0'>
+								<div className='flex flex-wrap items-center gap-2'>
+									<h1 className='text-lg sm:text-2xl font-black text-[#18181B] tracking-tight'>
+										Jurnal Guru
+									</h1>
+									<AcademicPeriodChip align='left' />
+								</div>
+								<div className='flex flex-wrap items-center gap-1.5 mt-1'>
+									<span className='px-2 py-0.5 rounded-md text-[10px] font-black uppercase tracking-wider border-2 border-[#18181B] bg-[#EDEAE2] text-[#18181B]'>
+										{journals.length} Total Catatan
+									</span>
+									<span className='text-xs font-bold text-[#18181B]/70'>
+										Catatan aktivitas pembelajaran harian
+									</span>
 								</div>
 							</div>
-							<div className='shrink-0 ml-auto sm:ml-2'>
-								<AcademicPeriodChip align='right' />
+						</div>
+
+						{userRole !== 'Kepala Sekolah' && (
+							<div className='flex flex-col sm:flex-row items-stretch sm:items-center gap-2 shrink-0'>
+								{allMergedJadwal.length > 0 && (
+									<button
+										type='button'
+										onClick={() => setIsJadwalPopupOpen(true)}
+										className='w-full sm:w-auto inline-flex items-center justify-center gap-2 px-3.5 py-2.5 min-h-[44px] bg-[#F2CC8F] hover:bg-[#e7bd79] text-[#18181B] border-2 border-[#18181B] rounded-xl shadow-[3px_3px_0px_0px_#18181B] hover:-translate-x-[1px] hover:-translate-y-[1px] hover:shadow-[4px_4px_0px_0px_#18181B] active:translate-x-[1px] active:translate-y-[1px] active:shadow-none transition-all text-xs sm:text-sm font-black uppercase tracking-wider cursor-pointer shrink-0'>
+										<Calendar className='w-4 h-4' strokeWidth={2.5} />
+										<span>Pilih Jadwal{jadwalHariIni.length > 0 ? ` (${jadwalHariIni.length})` : ''}</span>
+									</button>
+								)}
+								<button
+									type='button'
+									onClick={() => handleOpenModal()}
+									className='w-full sm:w-auto inline-flex items-center justify-center gap-2 px-4 py-2.5 min-h-[44px] bg-[#52B788] hover:bg-[#419e73] text-[#18181B] border-2 border-[#18181B] rounded-xl shadow-[3px_3px_0px_0px_#18181B] hover:-translate-x-[1px] hover:-translate-y-[1px] hover:shadow-[4px_4px_0px_0px_#18181B] active:translate-x-[1px] active:translate-y-[1px] active:shadow-none transition-all text-xs sm:text-sm font-black uppercase tracking-wider cursor-pointer shrink-0'>
+									<Plus className='w-4 h-4' strokeWidth={2.75} />
+									<span>Buat Jurnal Baru</span>
+								</button>
+							</div>
+						)}
+					</div>
+
+					{/* Search & Filter Container */}
+					<div className='bg-[#F6F4EF] border-2 border-[#18181B] rounded-2xl p-3 sm:p-4 shadow-[3px_3px_0px_0px_#18181B] space-y-3'>
+						<div className='grid grid-cols-1 md:grid-cols-12 gap-2.5'>
+							{/* Search Input */}
+							<div className='relative md:col-span-6'>
+								<Search className='w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-[#18181B]/65 pointer-events-none' strokeWidth={2.5} />
+								<input
+									type='text'
+									placeholder='Cari materi, mapel, kelas, atau kegiatan...'
+									value={searchQuery}
+									onChange={(e) => setSearchQuery(e.target.value)}
+									className='w-full h-11 pl-10 pr-9 bg-white border-2 border-[#18181B] rounded-xl font-bold text-base sm:text-sm text-[#18181B] placeholder:text-[#18181B]/45 outline-none focus:shadow-[2px_2px_0px_0px_#18181B] transition-all'
+								/>
+								{searchQuery && (
+									<button
+										type='button'
+										onClick={() => setSearchQuery('')}
+										title='Hapus kata kunci'
+										aria-label='Hapus kata kunci'
+										className='absolute right-2.5 top-1/2 -translate-y-1/2 w-7 h-7 flex items-center justify-center text-[#18181B] hover:bg-[#EDEAE2] rounded-lg cursor-pointer'>
+										<X className='w-4 h-4' strokeWidth={2.5} />
+									</button>
+								)}
+							</div>
+
+							{/* Filter Tanggal */}
+							<div className='md:col-span-3'>
+								<input
+									type='date'
+									value={filterTanggal}
+									onChange={(e) => setFilterTanggal(e.target.value)}
+									aria-label='Filter Tanggal'
+									className='neo-input !h-11 !py-2 bg-white text-base sm:text-sm font-bold cursor-pointer w-full'
+								/>
+							</div>
+
+							{/* Filter Kelas */}
+							<div className='relative md:col-span-3'>
+								<select
+									value={filterKelas}
+									onChange={(e) => setFilterKelas(e.target.value)}
+									aria-label='Filter Kelas'
+									className='neo-input !h-11 !py-2 !pr-9 appearance-none bg-white text-base sm:text-sm font-bold cursor-pointer w-full'>
+									<option value='Semua'>Semua Kelas</option>
+									{pageFilterKelasList.map((k) => (
+										<option key={k.id || (k.kelas || k.nama_kelas)} value={k.kelas || k.nama_kelas}>
+											{k.kelas || k.nama_kelas}
+										</option>
+									))}
+								</select>
+								<ChevronDown className='w-4 h-4 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none text-[#18181B]' strokeWidth={2.5} />
 							</div>
 						</div>
-                        {userRole !== 'Kepala Sekolah' && (
-                        <button
-                            onClick={() => handleOpenModal()}
-                            className='w-full md:w-auto bg-[#00A693] text-white px-6 sm:px-8 py-3.5 sm:py-4 font-black shadow-[6px_6px_0px_0px_#0D0D0D] border-[4px] border-[#0D0D0D] flex items-center justify-center gap-3 whitespace-nowrap uppercase tracking-widest hover:-translate-y-2 hover:-translate-x-2 hover:shadow-[10px_10px_0px_0px_#0D0D0D] active:translate-y-1 active:translate-x-1 active:shadow-none transition-all rounded-none text-base sm:text-lg'>
-                            <svg className='w-6 h-6 sm:w-7 sm:h-7' fill='none' stroke='currentColor' viewBox='0 0 24 24'><path strokeLinecap='round' strokeLinejoin='round' strokeWidth={4} d='M12 4v16m8-8H4'/></svg>
-                            BUAT JURNAL BARU
-                        </button>
-                        )}
+
+						{/* Quick Presets & Status */}
+						<div className='flex flex-wrap items-center justify-between gap-2 pt-2.5 border-t-2 border-[#18181B]/10'>
+							<div className='flex items-center gap-2 flex-wrap'>
+								<span className='text-[10px] font-black uppercase tracking-wider text-[#18181B]/65'>
+									Filter Cepat:
+								</span>
+								<button
+									type='button'
+									onClick={() => setFilterTanggal(filterTanggal === todayStr ? '' : todayStr)}
+									className={`px-3 py-1.5 min-h-[34px] border-2 border-[#18181B] rounded-xl text-[11px] font-black uppercase transition-all shadow-[2px_2px_0px_0px_#18181B] inline-flex items-center gap-1.5 cursor-pointer ${
+										filterTanggal === todayStr
+											? 'bg-[#18181B] text-white'
+											: 'bg-white text-[#18181B] hover:bg-[#F2CC8F]'
+									}`}>
+									<Calendar className='w-3.5 h-3.5' strokeWidth={2.5} />
+									<span>Hari Ini</span>
+									{filterTanggal === todayStr && <Check className='w-3.5 h-3.5' strokeWidth={3} />}
+								</button>
+								{filterTanggal && (
+									<button
+										type='button'
+										onClick={() => setFilterTanggal('')}
+										className='px-2.5 py-1.5 min-h-[34px] bg-white hover:bg-[#FBEAE4] text-[#B44A2D] border-2 border-[#18181B] rounded-xl text-[11px] font-black uppercase cursor-pointer'>
+										Semua Tanggal
+									</button>
+								)}
+							</div>
+
+							<div className='flex items-center gap-2'>
+								<span className='bg-white px-3 py-1 rounded-xl border-2 border-[#18181B] shadow-[2px_2px_0px_0px_#18181B] font-black text-[11px] text-[#18181B]'>
+									{filteredJournals.length} Jurnal
+								</span>
+								{hasActiveFilters && (
+									<button
+										type='button'
+										onClick={() => {
+											setSearchQuery('');
+											setFilterKelas('Semua');
+											setFilterTanggal('');
+										}}
+										className='px-3 py-1.5 min-h-[34px] bg-[#E07A5F] hover:bg-[#d3674b] text-[#18181B] border-2 border-[#18181B] rounded-xl shadow-[2px_2px_0px_0px_#18181B] font-black text-[11px] uppercase inline-flex items-center gap-1 cursor-pointer'>
+										<RotateCcw className='w-3 h-3' strokeWidth={2.5} />
+										<span>Reset</span>
+									</button>
+								)}
+							</div>
+						</div>
 					</div>
 				</div>
-			</div>
+			</header>
+
 			<ArchiveBanner />
 
-			{userRole === 'Kepala Sekolah' && (
-				<div className='max-w-5xl mx-auto px-4 sm:px-8 mt-6 relative z-20'>
-					<div className='bg-[#6366F1] text-white p-4 border-[4px] border-[#0D0D0D] shadow-[6px_6px_0px_0px_#0D0D0D] flex flex-col sm:flex-row sm:items-center justify-between gap-3'>
+			<div className='max-w-5xl mx-auto px-4 pt-5 space-y-5'>
+				{/* Banner Mode Kepsek */}
+				{userRole === 'Kepala Sekolah' && (
+					<div className='bg-[#6C91BF] text-[#18181B] p-4 border-2 border-[#18181B] rounded-2xl shadow-[3px_3px_0px_0px_#18181B] flex flex-col sm:flex-row sm:items-center justify-between gap-3'>
 						<div className='flex items-center gap-3'>
-							<span className='text-2xl'>🎓</span>
+							<div className='w-10 h-10 rounded-xl bg-white border-2 border-[#18181B] flex items-center justify-center shrink-0'>
+								<GraduationCap className='w-5 h-5 text-[#18181B]' strokeWidth={2.5} />
+							</div>
 							<div>
-								<div className='font-black text-sm uppercase tracking-wider'>Supervisi Jurnal Mengajar Guru</div>
-								<div className='text-xs font-bold opacity-90'>Menampilkan seluruh histori jurnal mengajar harian guru secara lengkap (Mode Baca).</div>
+								<div className='font-black text-xs sm:text-sm uppercase tracking-wider'>Supervisi Jurnal Mengajar Guru</div>
+								<div className='text-xs font-bold text-[#18181B]/85'>Menampilkan seluruh histori jurnal mengajar harian guru secara lengkap (Mode Baca).</div>
 							</div>
 						</div>
-						<span className='bg-white text-[#0D0D0D] px-3 py-1 text-xs font-black uppercase border-[2px] border-[#0D0D0D] w-fit'>
+						<span className='bg-white text-[#18181B] px-3 py-1 rounded-xl text-[11px] font-black uppercase border-2 border-[#18181B] w-fit shrink-0'>
 							Read Only
 						</span>
 					</div>
-				</div>
-			)}
+				)}
 
-			{/* Search & Filter Bar (Overlapping) */}
-            <div className='max-w-5xl mx-auto px-4 sm:px-8 -mt-8 relative z-20 mb-12'>
-                <div className='bg-[#F5C518] p-5 border-[4px] border-[#0D0D0D] shadow-[8px_8px_0px_0px_#0D0D0D] space-y-3'>
-                    <div className='flex flex-col md:flex-row gap-3 w-full'>
-                        {/* Search Input */}
-                        <div className='relative group flex-1'>
-                            <div className='absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none'>
-                                <svg className='w-6 h-6 text-[#0D0D0D]' fill='none' stroke='currentColor' viewBox='0 0 24 24'><path strokeLinecap='round' strokeLinejoin='round' strokeWidth='4' d='M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z'></path></svg>
-                            </div>
-                            <input
-                                type='text'
-                                placeholder='CARI JURNAL...'
-                                value={searchQuery}
-                                onChange={(e) => setSearchQuery(e.target.value)}
-                                className='neo-input w-full !pl-14 pr-10 py-3.5 bg-white border-[3px] border-[#0D0D0D] text-[#0D0D0D] font-black shadow-[4px_4px_0px_0px_#0D0D0D] focus:shadow-[6px_6px_0px_0px_#0D0D0D] outline-none rounded-none text-base'
-                            />
-                            {searchQuery && (
-                                <button
-                                    onClick={() => setSearchQuery('')}
-                                    title='Hapus kata kunci'
-                                    className='absolute right-3 top-1/2 -translate-y-1/2 w-6 h-6 flex items-center justify-center text-gray-400 hover:text-black font-black text-xs bg-gray-100 rounded-full cursor-pointer'>
-                                    ✕
-                                </button>
-                            )}
-                        </div>
-
-                        {/* Filter Tanggal Harian */}
-                        <div className='relative w-full md:w-56'>
-                            <input
-                                type='date'
-                                value={filterTanggal}
-                                onChange={(e) => setFilterTanggal(e.target.value)}
-                                className='neo-input w-full px-3 py-3.5 bg-white border-[3px] border-[#0D0D0D] text-[#0D0D0D] font-black shadow-[4px_4px_0px_0px_#0D0D0D] outline-none rounded-none text-sm cursor-pointer'
-                            />
-                        </div>
-
-                        {/* Filter Kelas */}
-                        <div className='relative w-full md:w-60'>
-                            <select
-                                value={filterKelas}
-                                onChange={(e) => setFilterKelas(e.target.value)}
-                                className='neo-input w-full pl-3 pr-10 py-3.5 bg-white border-[3px] border-[#0D0D0D] text-[#0D0D0D] font-black shadow-[4px_4px_0px_0px_#0D0D0D] focus:shadow-[6px_6px_0px_0px_#0D0D0D] outline-none appearance-none cursor-pointer rounded-none uppercase text-sm'>
-                                <option value='Semua'>📂 SEMUA KELAS</option>
-                                {pageFilterKelasList.map((k) => (
-                                    <option key={k.id || (k.kelas || k.nama_kelas)} value={k.kelas || k.nama_kelas}>🏫 {k.kelas || k.nama_kelas}</option>
-                                ))}
-                            </select>
-                            <div className='absolute inset-y-0 right-0 pr-3 flex items-center pointer-events-none text-[#0D0D0D] font-black text-xl'>▼</div>
-                        </div>
-                    </div>
-
-                    {/* Quick Presets & Status */}
-                    <div className='flex flex-wrap items-center justify-between gap-2 pt-2 border-t-[2px] border-[#0D0D0D]/20 text-xs font-black'>
-                        <div className='flex items-center gap-2'>
-                            <span className='uppercase text-[11px] text-[#0D0D0D]'>Filter Harian:</span>
-                            <button
-                                type='button'
-                                onClick={() => {
-                                    const today = getTodayDateString();
-                                    setFilterTanggal(filterTanggal === today ? '' : today);
-                                }}
-                                className={`px-3 py-1 border-[2px] border-[#0D0D0D] rounded-none uppercase transition-all shadow-[2px_2px_0px_0px_#0D0D0D] cursor-pointer ${
-                                    filterTanggal === getTodayDateString()
-                                        ? 'bg-[#0D0D0D] text-white'
-                                        : 'bg-white text-[#0D0D0D] hover:bg-yellow-100'
-                                }`}>
-                                {filterTanggal === getTodayDateString() ? '✓ HARI INI' : 'HARI INI'}
-                            </button>
-                            {filterTanggal && (
-                                <button
-                                    type='button'
-                                    onClick={() => setFilterTanggal('')}
-                                    className='px-2 py-1 bg-white hover:bg-rose-100 text-rose-800 border-[2px] border-[#0D0D0D] rounded-none uppercase text-[10px] cursor-pointer'>
-                                    Semua Tanggal
-                                </button>
-                            )}
-                        </div>
-
-                        <div className='flex items-center gap-2'>
-                            <span className='bg-white px-3 py-1 border-[2px] border-[#0D0D0D] shadow-[2px_2px_0px_0px_#0D0D0D] uppercase text-[11px]'>
-                                {filteredJournals.length} JURNAL
-                            </span>
-                            {(searchQuery || filterKelas !== 'Semua' || filterTanggal) && (
-                                <button
-                                    type='button'
-                                    onClick={() => {
-                                        setSearchQuery('');
-                                        setFilterKelas('Semua');
-                                        setFilterTanggal('');
-                                    }}
-                                    className='bg-[#E8451A] text-white px-3 py-1 border-[2px] border-[#0D0D0D] shadow-[2px_2px_0px_0px_#0D0D0D] uppercase text-[11px] hover:bg-[#d03a12] cursor-pointer'>
-                                    ↺ RESET
-                                </button>
-                            )}
-                        </div>
-                    </div>
-                </div>
-            </div>
-
-			{/* Timeline Content */}
-			<div className='max-w-5xl mx-auto px-4 sm:px-8 relative z-10 space-y-8'>
-				{/* BANNER REKOMENDASI PENGESAHAN MANDIRI JURNAL BEBAS */}
+				{/* Banner Pengesahan Mandiri Jurnal Bebas */}
 				{freedDraftJournals.length > 0 && (
-					<div className='border-[4px] border-[#0D0D0D] bg-[#00E599] p-4 sm:p-5 shadow-[6px_6px_0px_0px_#0D0D0D] flex flex-col md:flex-row md:items-center justify-between gap-4 animate-in fade-in duration-200'>
-						<div className='flex items-start gap-3.5'>
-							<span className='text-3xl sm:text-4xl'>🎉</span>
+					<div className='border-2 border-[#18181B] bg-[#EAF7F0] rounded-2xl p-4 sm:p-5 shadow-[4px_4px_0px_0px_#18181B] flex flex-col md:flex-row md:items-center justify-between gap-4'>
+						<div className='flex items-start gap-3'>
+							<div className='w-11 h-11 rounded-xl bg-[#52B788] border-2 border-[#18181B] flex items-center justify-center shrink-0 text-[#18181B] shadow-[2px_2px_0px_0px_#18181B]'>
+								<Sparkles className='w-5 h-5' strokeWidth={2.5} />
+							</div>
 							<div className='space-y-1'>
 								<div className='flex flex-wrap items-center gap-2'>
-									<span className='px-2.5 py-0.5 bg-[#0D0D0D] text-white font-black text-xs uppercase tracking-wider'>
-										SELESAI MANDIRI
+									<span className='px-2 py-0.5 rounded-md bg-[#18181B] text-white font-black text-[10px] uppercase tracking-wider'>
+										Selesai Mandiri
 									</span>
-									<h3 className='font-black text-sm sm:text-base text-[#0D0D0D] uppercase tracking-wide'>
-										Jadwal Bentrok Anda Sudah Bebas ({freedDraftJournals.length} KBM Siap Disahkan)
+									<h3 className='font-black text-xs sm:text-sm text-[#18181B]'>
+										Jadwal Bentrok Sudah Bebas ({freedDraftJournals.length} KBM Siap Disahkan)
 									</h3>
 								</div>
-								<p className='text-xs font-bold text-[#0D0D0D] max-w-2xl leading-relaxed'>
-									Jadwal KBM yang sebelumnya bertabrakan kini telah kosong karena guru rekan telah menyesuaikan jam mengajarnya. Anda dapat langsung mengesahkan sekarang agar hak Bisaroh Anda aktif.
+								<p className='text-xs font-medium text-[#18181B]/80 max-w-2xl leading-relaxed'>
+									Slot jadwal yang sebelumnya bertabrakan kini sudah kosong. Segera sahkan jurnal agar tercatat aktif pada rekap dan hak bisyaroh.
 								</p>
 							</div>
 						</div>
-						<div className='shrink-0 self-start md:self-center'>
+						<div className='shrink-0'>
 							<button
 								type='button'
 								onClick={() => handleClaimFreed(freedDraftJournals[0].id, freedDraftJournals[0].mapel)}
-								className='px-5 py-3 bg-white text-[#0D0D0D] font-black text-xs uppercase tracking-wider border-[3px] border-[#0D0D0D] shadow-[4px_4px_0px_0px_#0D0D0D] hover:-translate-y-1 hover:shadow-[6px_6px_0px_0px_#0D0D0D] active:translate-y-0 transition-all cursor-pointer whitespace-nowrap'
-							>
-								✅ Sahkan Sekarang ({freedDraftJournals[0].mapel} - Jam {freedDraftJournals[0].jam_ke})
+								className='w-full md:w-auto px-4 py-2.5 min-h-[44px] bg-[#52B788] hover:bg-[#419e73] text-[#18181B] font-black text-xs uppercase tracking-wider border-2 border-[#18181B] rounded-xl shadow-[3px_3px_0px_0px_#18181B] hover:-translate-x-[1px] hover:-translate-y-[1px] hover:shadow-[4px_4px_0px_0px_#18181B] transition-all cursor-pointer inline-flex items-center justify-center gap-2'>
+								<CheckCircle2 className='w-4 h-4 shrink-0' strokeWidth={2.5} />
+								<span>Sahkan ({freedDraftJournals[0].mapel} • Jam {freedDraftJournals[0].jam_ke})</span>
 							</button>
 						</div>
 					</div>
 				)}
 
+				{/* Empty State */}
 				{filteredJournals.length === 0 ? (
-					<div className='bg-white shadow-[8px_8px_0px_0px_#0D0D0D] border-[4px] border-[#0D0D0D] p-16 text-center flex flex-col items-center justify-center relative overflow-hidden'>
-						<div className='absolute -top-10 -right-10 w-40 h-40 bg-[#F5C518] rounded-full border-[4px] border-[#0D0D0D] opacity-50'></div>
-						<div className='absolute -bottom-10 -left-10 w-40 h-40 bg-[#00A693] border-[4px] border-[#0D0D0D] rotate-45 opacity-50'></div>
-						
-						<div className='w-28 h-28 bg-[#FFF5F0] border-[4px] border-[#0D0D0D] shadow-[6px_6px_0px_0px_#0D0D0D] flex items-center justify-center mx-auto mb-8 relative z-10 transform -rotate-3 hover:rotate-0 transition-transform'>
-							<svg className='w-16 h-16 text-[#E8451A]' fill='none' stroke='currentColor' strokeWidth={4} viewBox='0 0 24 24'><path strokeLinecap='round' strokeLinejoin='round' d='M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253'/></svg>
+					<div className='bg-white border-2 border-[#18181B] rounded-2xl shadow-[4px_4px_0px_0px_#18181B] p-8 sm:p-12 text-center flex flex-col items-center justify-center'>
+						<div className='w-16 h-16 bg-[#F2CC8F] border-2 border-[#18181B] rounded-2xl shadow-[3px_3px_0px_0px_#18181B] flex items-center justify-center mb-4 text-[#18181B]'>
+							<BookOpen className='w-8 h-8' strokeWidth={2.5} />
 						</div>
-						<h3 className='text-3xl sm:text-4xl font-black text-[#0D0D0D] mb-4 uppercase tracking-widest relative z-10'>BELUM ADA JURNAL</h3>
-						<p className='text-[#0D0D0D] font-bold text-lg relative z-10 bg-[#F5C518] px-4 py-2 border-[3px] border-[#0D0D0D]'>Silakan buat jurnal baru untuk mencatat kegiatan hari ini.</p>
+						<h3 className='text-lg sm:text-xl font-black text-[#18181B]'>
+							{hasActiveFilters ? 'Tidak Ada Jurnal yang Cocok' : 'Belum Ada Catatan Jurnal'}
+						</h3>
+						<p className='text-xs sm:text-sm font-medium text-[#18181B]/75 max-w-md mt-1.5'>
+							{hasActiveFilters
+								? 'Coba ubah kata kunci pencarian, tanggal, atau pilihan kelas di filter atas.'
+								: 'Catat aktivitas pembelajaran harian Anda untuk mendokumentasikan KBM di kelas.'}
+						</p>
+						{!hasActiveFilters && userRole !== 'Kepala Sekolah' && (
+							<button
+								type='button'
+								onClick={() => handleOpenModal()}
+								className='mt-5 inline-flex items-center gap-2 px-5 py-2.5 min-h-[44px] bg-[#52B788] hover:bg-[#419e73] text-[#18181B] border-2 border-[#18181B] rounded-xl shadow-[3px_3px_0px_0px_#18181B] font-black text-xs sm:text-sm uppercase cursor-pointer transition-all'>
+								<Plus className='w-4 h-4' strokeWidth={2.75} />
+								<span>Buat Jurnal Pertama</span>
+							</button>
+						)}
 					</div>
 				) : (
-					<div className='space-y-12'>
+					<div className='space-y-4'>
 						{filteredJournals.map((journal) => {
 							const isDraftBentrok =
 								journal.status_verifikasi === 'draft_bentrok' ||
 								String(journal.status_kehadiran || '').toLowerCase().includes('draft bentrok');
 							const slotIsFree = journal.slot_is_free;
+							const dateBadge = formatJournalDateBadge(journal.tanggal);
+							const statusColor = isDraftBentrok
+								? slotIsFree
+									? 'bg-[#52B788]'
+									: 'bg-[#F2CC8F]'
+								: journal.tuntas
+								? 'bg-[#52B788]'
+								: 'bg-[#E07A5F]';
 
 							return (
-							<div
-								key={journal.id}
-								className={`bg-white rounded-none border-[4px] border-[#0D0D0D] shadow-[8px_8px_0px_0px_#0D0D0D] hover:-translate-y-2 hover:-translate-x-2 hover:shadow-[12px_12px_0px_0px_#0D0D0D] transition-all relative group ${
-									isDraftBentrok && slotIsFree ? 'ring-4 ring-[#00E599]' : ''
-								}`}>
-								
-								{/* Status Strip */}
-								<div
-									className={`absolute left-0 top-0 bottom-0 w-4 border-r-[4px] border-[#0D0D0D] ${
-										isDraftBentrok
-											? slotIsFree
-												? 'bg-[#00E599]'
-												: 'bg-[#F5C518]'
-											: journal.tuntas
-											? 'bg-[#00A693]'
-											: 'bg-[#E8451A]'
-									}`}></div>
+								<article
+									key={journal.id}
+									className={`bg-white rounded-2xl border-2 border-[#18181B] shadow-[4px_4px_0px_0px_#18181B] overflow-hidden transition-all ${
+										isDraftBentrok && slotIsFree ? 'ring-2 ring-[#52B788] ring-offset-2' : ''
+									}`}>
+									{/* Top Status Accent Strip */}
+									<div className={`h-2 w-full border-b-2 border-[#18181B] ${statusColor}`} />
 
-								<div className='pl-6 sm:pl-8 py-6 pr-6'>
-									{/* BANNER NOTIFIKASI KHUSUS JURNAL ANTREAN DRAFT BENTROK */}
-									{isDraftBentrok && (
-										<div
-											className={`mb-6 p-4 border-[3px] border-[#0D0D0D] shadow-[4px_4px_0px_0px_#0D0D0D] flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
-												slotIsFree ? 'bg-emerald-100' : 'bg-amber-100'
-											}`}
-										>
-											<div className='space-y-1 text-xs'>
-												<div className='flex items-center gap-2'>
-													<span
-														className={`px-2 py-0.5 font-black text-[10px] uppercase border border-[#0D0D0D] ${
-															slotIsFree
-																? 'bg-[#00E599] text-[#0D0D0D]'
-																: 'bg-[#F5C518] text-[#0D0D0D]'
-														}`}
-													>
-														{slotIsFree ? '🟢 Slot Jam Sudah Bebas!' : '⏳ Antrean Draft Bentrok'}
-													</span>
-													<span className='font-black text-[#0D0D0D] text-[11px] uppercase'>
+									<div className='p-4 sm:p-5 space-y-4'>
+										{/* Banner Khusus Antrean Draft Bentrok */}
+										{isDraftBentrok && (
+											<div
+												className={`p-3.5 border-2 border-[#18181B] rounded-xl shadow-[2px_2px_0px_0px_#18181B] flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
+													slotIsFree ? 'bg-[#EAF7F0]' : 'bg-[#FBF5E6]'
+												}`}>
+												<div className='space-y-1 text-xs'>
+													<div className='flex items-center gap-2 flex-wrap'>
+														<span
+															className={`px-2 py-0.5 rounded-md font-black text-[10px] uppercase border border-[#18181B] inline-flex items-center gap-1 ${
+																slotIsFree ? 'bg-[#52B788] text-[#18181B]' : 'bg-[#F2CC8F] text-[#18181B]'
+															}`}>
+															{slotIsFree ? <CheckCircle2 className='w-3 h-3' strokeWidth={2.5} /> : <Clock className='w-3 h-3' strokeWidth={2.5} />}
+															<span>{slotIsFree ? 'Slot Jam Sudah Bebas' : 'Antrean Draft Bentrok'}</span>
+														</span>
+														<span className='font-black text-[#18181B] text-[11px] uppercase'>
+															{slotIsFree ? 'Selesai Mandiri Antar Guru' : 'Menunggu Koordinasi / Admin'}
+														</span>
+													</div>
+													<p className='font-medium text-[#18181B]/85 leading-relaxed'>
 														{slotIsFree
-															? 'Selesai Mandiri Antar Guru'
-															: 'Menunggu Koordinasi / Admin'}
+															? `Tidak ada KBM lain di Jam ke-${journal.jam_ke}. Klik Sahkan Jurnal agar tercatat aktif.`
+															: journal.active_overlap
+															? `Masih bertabrakan dengan KBM ${journal.active_overlap.mapel} (${journal.active_overlap.users?.nama_lengkap || 'Guru lain'} - Jam ${journal.active_overlap.jam_ke}).`
+															: 'Menunggu penyesuaian jam atau persetujuan resolusi oleh Admin.'}
+													</p>
+												</div>
+												<div className='shrink-0'>
+													{slotIsFree ? (
+														<button
+															type='button'
+															onClick={() => handleClaimFreed(journal.id, journal.mapel)}
+															className='w-full sm:w-auto px-3.5 py-2 min-h-[40px] bg-[#52B788] hover:bg-[#419e73] text-[#18181B] font-black text-xs uppercase border-2 border-[#18181B] rounded-xl shadow-[2px_2px_0px_0px_#18181B] transition-all cursor-pointer inline-flex items-center justify-center gap-1.5 whitespace-nowrap'>
+															<CheckCircle2 className='w-3.5 h-3.5' strokeWidth={2.5} />
+															<span>Sahkan Jurnal</span>
+														</button>
+													) : (
+														<button
+															type='button'
+															onClick={() => handleOpenModal(journal)}
+															className='w-full sm:w-auto px-3.5 py-2 min-h-[40px] bg-white hover:bg-[#F2CC8F] text-[#18181B] font-black text-xs uppercase border-2 border-[#18181B] rounded-xl shadow-[2px_2px_0px_0px_#18181B] transition-all cursor-pointer inline-flex items-center justify-center gap-1.5 whitespace-nowrap'>
+															<Pencil className='w-3.5 h-3.5' strokeWidth={2.5} />
+															<span>Sesuaikan Jam</span>
+														</button>
+													)}
+												</div>
+											</div>
+										)}
+
+										{/* Card Header: Date Badge + Mapel/Kelas + Action Buttons */}
+										<div className='flex flex-col sm:flex-row sm:items-start justify-between gap-3'>
+											<div className='flex items-start gap-3.5 min-w-0'>
+												{/* Date Badge */}
+												<div className='bg-[#F2CC8F] border-2 border-[#18181B] rounded-xl shadow-[2px_2px_0px_0px_#18181B] p-2 min-w-[62px] text-center shrink-0'>
+													<span className='text-2xl font-black text-[#18181B] block leading-none'>
+														{dateBadge.day}
+													</span>
+													<span className='text-[10px] font-black text-[#18181B] uppercase tracking-wider mt-1 block bg-white border border-[#18181B] rounded px-1 py-0.5'>
+														{dateBadge.monthShort}
 													</span>
 												</div>
-												<p className={`font-bold ${slotIsFree ? 'text-emerald-950' : 'text-amber-950'}`}>
-													{slotIsFree
-														? `Tidak ada KBM lain di Jam ke-${journal.jam_ke}. Klik Sahkan Jurnal agar hak Bisaroh Anda segera aktif.`
-														: journal.active_overlap
-														? `Masih bertabrakan dengan KBM ${journal.active_overlap.mapel} (${journal.active_overlap.users?.nama_lengkap || 'Guru lain'} - Jam ${journal.active_overlap.jam_ke}). Silakan koordinasi atau tunggu verifikasi Admin.`
-														: 'Menunggu penyesuaian jam atau persetujuan resolusi oleh Admin.'}
-												</p>
+
+												{/* Info Kelas, Mapel & Meta */}
+												<div className='min-w-0 flex-1'>
+													<div className='flex flex-wrap items-center gap-2'>
+														<span className='px-2.5 py-1 rounded-lg bg-[#EDEAE2] border-2 border-[#18181B] text-xs font-black text-[#18181B] uppercase'>
+															{journal.kelas}
+														</span>
+														<h2 className='text-base sm:text-lg font-black text-[#18181B] leading-snug break-words'>
+															{journal.mapel}
+														</h2>
+													</div>
+
+													<div className='flex flex-wrap items-center gap-1.5 mt-2 text-[11px] font-bold text-[#18181B]'>
+														<span className='inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#F6F4EF] border border-[#18181B] font-black'>
+															<Clock className='w-3.5 h-3.5' strokeWidth={2.5} />
+															<span>Jam ke-{journal.jam_ke}</span>
+														</span>
+
+														{journal.jam_mulai && journal.jam_selesai && (
+															<span className='inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#F6F4EF] border border-[#18181B]'>
+																<Timer className='w-3.5 h-3.5' strokeWidth={2.5} />
+																<span>
+																	{journal.jam_mulai.slice(0, 5)}–{journal.jam_selesai.slice(0, 5)} ({formatDurationString(journal.durasi_menit || calculateDurationMinutes(journal.jam_mulai, journal.jam_selesai))})
+																</span>
+															</span>
+														)}
+
+														{journal.status_kehadiran && journal.status_kehadiran !== 'Normal' && (() => {
+															const badge = getKBMStatusBadge(journal.status_kehadiran);
+															return (
+																<span className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border ${badge.border} ${badge.bg} ${badge.text} text-[10px] font-black uppercase`}>
+																	<span>{badge.icon}</span>
+																	<span>{badge.label}</span>
+																</span>
+															);
+														})()}
+
+														{(userRole === 'Admin' || userRole === 'Kepala Sekolah') && (
+															<span className='px-2.5 py-1 rounded-lg bg-[#18181B] text-white text-[10px] font-black uppercase'>
+																ID Guru: {journal.guru_id || 'UNKNOWN'}
+															</span>
+														)}
+													</div>
+												</div>
 											</div>
-											<div className='shrink-0 self-start sm:self-center'>
-												{slotIsFree ? (
-													<button
-														type='button'
-														onClick={() => handleClaimFreed(journal.id, journal.mapel)}
-														className='px-4 py-2 bg-[#00E599] text-[#0D0D0D] font-black text-xs uppercase tracking-wider border-[3px] border-[#0D0D0D] shadow-[3px_3px_0px_0px_#0D0D0D] hover:-translate-y-0.5 active:translate-y-0 transition-all cursor-pointer whitespace-nowrap'
-													>
-														✅ Sahkan Jurnal Sekarang
-													</button>
-												) : (
+
+											{/* Action Buttons */}
+											{userRole !== 'Kepala Sekolah' ? (
+												<div className='flex items-center gap-2 shrink-0 self-end sm:self-start'>
 													<button
 														type='button'
 														onClick={() => handleOpenModal(journal)}
-														className='px-3.5 py-2 bg-white text-[#0D0D0D] font-black text-xs uppercase tracking-wider border-[2px] border-[#0D0D0D] shadow-[2px_2px_0px_0px_#0D0D0D] hover:-translate-y-0.5 transition-all cursor-pointer whitespace-nowrap'
-													>
-														✏️ Sesuaikan Jam
+														aria-label='Edit jurnal'
+														title='Edit jurnal'
+														className='w-11 h-11 rounded-xl bg-[#F6F4EF] hover:bg-[#6C91BF] text-[#18181B] border-2 border-[#18181B] shadow-[2px_2px_0px_0px_#18181B] hover:-translate-x-[1px] hover:-translate-y-[1px] hover:shadow-[3px_3px_0px_0px_#18181B] active:translate-x-[1px] active:translate-y-[1px] active:shadow-none transition-all flex items-center justify-center cursor-pointer'>
+														<Pencil className='w-4 h-4' strokeWidth={2.5} />
 													</button>
-												)}
-											</div>
+													<button
+														type='button'
+														onClick={() => handleDelete(journal.id)}
+														aria-label='Hapus jurnal'
+														title='Hapus jurnal'
+														className='w-11 h-11 rounded-xl bg-[#FBEAE4] hover:bg-[#E07A5F] text-[#18181B] border-2 border-[#18181B] shadow-[2px_2px_0px_0px_#18181B] hover:-translate-x-[1px] hover:-translate-y-[1px] hover:shadow-[3px_3px_0px_0px_#18181B] active:translate-x-[1px] active:translate-y-[1px] active:shadow-none transition-all flex items-center justify-center cursor-pointer'>
+														<Trash2 className='w-4 h-4' strokeWidth={2.5} />
+													</button>
+												</div>
+											) : (
+												<span className='px-3 py-1.5 rounded-xl bg-[#EDEAE2] border-2 border-[#18181B] text-[11px] font-black uppercase text-[#18181B] inline-flex items-center gap-1.5 shrink-0 self-start'>
+													<Eye className='w-3.5 h-3.5' strokeWidth={2.5} />
+													<span>Pantau</span>
+												</span>
+											)}
 										</div>
-									)}
-									<div className='flex flex-col lg:flex-row justify-between items-start gap-6 mb-8'>
-										<div className='flex flex-col sm:flex-row items-start sm:items-center gap-6'>
-											{/* Date Badge (Offset/Popping out slightly) */}
-											{(() => {
-												const dateBadge = formatJournalDateBadge(journal.tanggal);
-												return (
-													<div className='bg-[#F5C518] border-[4px] border-[#0D0D0D] shadow-[6px_6px_0px_0px_#0D0D0D] p-3 min-w-[90px] text-center transform -rotate-3 hover:rotate-0 transition-all'>
-														<span className='text-4xl font-black text-[#0D0D0D] block leading-none'>{dateBadge.day}</span>
-														<span className='text-xs font-black text-[#0D0D0D] uppercase tracking-widest mt-1 block bg-white border-2 border-[#0D0D0D] py-1'>{dateBadge.monthShort}</span>
+
+										{/* Metadata Chips Row */}
+										<div className='flex flex-wrap items-center gap-2'>
+											{journal.pertemuan_ke && (
+												<span className='px-3 py-1 rounded-lg bg-white border-2 border-[#18181B] text-[11px] font-black uppercase text-[#18181B]'>
+													Pertemuan {journal.pertemuan_ke}
+												</span>
+											)}
+											{journal.metode && (
+												<span className='px-3 py-1 rounded-lg bg-[#EDEAE2] border-2 border-[#18181B] text-[11px] font-black text-[#18181B] inline-flex items-center gap-1.5'>
+													<Target className='w-3.5 h-3.5' strokeWidth={2.5} />
+													<span>{journal.metode}</span>
+												</span>
+											)}
+											{journal.tuntas ? (
+												<span className='px-3 py-1 rounded-lg bg-[#52B788] border-2 border-[#18181B] text-[11px] font-black uppercase text-[#18181B] inline-flex items-center gap-1'>
+													<CheckCircle2 className='w-3.5 h-3.5' strokeWidth={2.5} />
+													<span>Tuntas</span>
+												</span>
+											) : (
+												<span className='px-3 py-1 rounded-lg bg-[#E07A5F] border-2 border-[#18181B] text-[11px] font-black uppercase text-[#18181B]'>
+													Belum Tuntas
+												</span>
+											)}
+										</div>
+
+										{/* Materi, Kegiatan & Evaluasi */}
+										<div className='border-t-2 border-dashed border-[#18181B]/25 pt-4 space-y-3'>
+											<div className='bg-[#F6F4EF] border-2 border-[#18181B] rounded-xl p-3.5 sm:p-4'>
+												<div className='flex items-center gap-1.5 text-[10px] font-black uppercase tracking-wider text-[#18181B]/65 mb-1.5'>
+													<FileText className='w-3.5 h-3.5' strokeWidth={2.5} />
+													<span>Materi Pokok</span>
+												</div>
+												<p className='text-sm sm:text-base font-black text-[#18181B] leading-relaxed'>
+													{journal.materi}
+												</p>
+											</div>
+
+											<div className='grid grid-cols-1 md:grid-cols-2 gap-3'>
+												<div className='bg-white border-2 border-[#18181B] rounded-xl p-3.5 sm:p-4'>
+													<div className='flex items-center gap-1.5 text-[10px] font-black uppercase tracking-wider text-[#18181B]/65 mb-1.5'>
+														<Target className='w-3.5 h-3.5' strokeWidth={2.5} />
+														<span>Kegiatan Pembelajaran</span>
 													</div>
-												);
-											})()}
-
-											{/* Info Utama */}
-											<div>
-												<div className='text-xl sm:text-2xl font-black text-[#0D0D0D] uppercase tracking-widest flex items-center gap-3 flex-wrap'>
-													<span className='bg-white px-3 py-1 border-[4px] border-[#0D0D0D] shadow-[4px_4px_0px_0px_#0D0D0D]'>{journal.kelas}</span>
-													<span className='bg-white px-3 py-1 border-[4px] border-[#0D0D0D] shadow-[4px_4px_0px_0px_#0D0D0D]'>{journal.mapel}</span>
+													<p className='text-xs sm:text-sm font-bold text-[#18181B] leading-relaxed'>
+														{journal.kegiatan || '-'}
+													</p>
 												</div>
-												<div className='text-xs font-bold text-[#0D0D0D] flex flex-wrap items-center gap-3 mt-4'>
-													<span className='flex items-center gap-2 bg-white px-3 py-1.5 border-[3px] border-[#0D0D0D] shadow-[2px_2px_0px_0px_#0D0D0D] uppercase font-black'>
-														<svg className='w-5 h-5 text-[#E8451A]' fill='none' stroke='currentColor' strokeWidth={4} viewBox='0 0 24 24'><path strokeLinecap='round' strokeLinejoin='round' d='M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z'></path></svg>
-														JAM KE-{journal.jam_ke}
-													</span>
-													{journal.jam_mulai && journal.jam_selesai && (
-														<span className='flex items-center gap-1.5 bg-[#FFF5F0] px-3 py-1.5 border-[3px] border-[#0D0D0D] shadow-[2px_2px_0px_0px_#0D0D0D] text-xs font-black text-[#0D0D0D]'>
-															<span>🕒</span> {journal.jam_mulai.slice(0, 5)} - {journal.jam_selesai.slice(0, 5)} ({formatDurationString(journal.durasi_menit || calculateDurationMinutes(journal.jam_mulai, journal.jam_selesai))})
-														</span>
+
+												<div className='bg-[#EDEAE2]/60 border-2 border-[#18181B] rounded-xl p-3.5 sm:p-4'>
+													<div className='flex items-center gap-1.5 text-[10px] font-black uppercase tracking-wider text-[#18181B]/65 mb-1.5'>
+														<Lightbulb className='w-3.5 h-3.5' strokeWidth={2.5} />
+														<span>Evaluasi &amp; Tindak Lanjut</span>
+													</div>
+													<p className='text-xs sm:text-sm font-bold text-[#18181B] leading-relaxed'>
+														{journal.hambatan ? `Hambatan: ${journal.hambatan}` : 'Tidak ada hambatan.'}
+													</p>
+													{journal.solusi && (
+														<p className='text-xs sm:text-sm font-bold text-[#18181B] mt-2 pt-2 border-t border-dashed border-[#18181B]/30 inline-flex items-start gap-1.5'>
+															<Check className='w-4 h-4 shrink-0 mt-0.5 text-[#2D7A58]' strokeWidth={2.5} />
+															<span>Solusi: {journal.solusi}</span>
+														</p>
 													)}
-													{journal.status_kehadiran && journal.status_kehadiran !== 'Normal' && (
-														(() => {
-															const badge = getKBMStatusBadge(journal.status_kehadiran);
-															return (
-																<span className={`flex items-center gap-1 px-2.5 py-1.5 border-[2px] ${badge.border} ${badge.bg} ${badge.text} text-[11px] font-black uppercase tracking-wider shadow-[2px_2px_0px_0px_#0D0D0D]`}>
-																	<span>{badge.icon}</span> {badge.label}
-																</span>
-															);
-														})()
-													)}
-													{(userRole === 'Admin' || userRole === 'Kepala Sekolah') && <span className='text-[10px] font-black uppercase text-white bg-[#0D0D0D] px-3 py-1.5 border-[3px] border-[#0D0D0D] shadow-[2px_2px_0px_0px_#0D0D0D]'>ID Guru: {journal.guru_id || 'UNKNOWN'}</span>}
 												</div>
 											</div>
 										</div>
-
-										{/* Action Buttons */}
-										{userRole !== 'Kepala Sekolah' ? (
-											<div className='flex gap-3 shrink-0 self-start sm:self-auto'>
-												<button
-													onClick={() => handleOpenModal(journal)}
-													className='p-3 bg-[#2F80ED] text-white border-[3px] border-[#0D0D0D] shadow-[4px_4px_0px_0px_#0D0D0D] hover:-translate-y-1 hover:-translate-x-1 hover:shadow-[6px_6px_0px_0px_#0D0D0D] active:translate-y-1 active:translate-x-1 active:shadow-none transition-all'
-													title='Edit'>
-													<svg className='w-6 h-6' fill='none' stroke='currentColor' strokeWidth={3} viewBox='0 0 24 24'><path strokeLinecap='round' strokeLinejoin='round' d='M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z'/></svg>
-												</button>
-												<button
-													onClick={() => handleDelete(journal.id)}
-													className='p-3 bg-[#E8451A] text-white border-[3px] border-[#0D0D0D] shadow-[4px_4px_0px_0px_#0D0D0D] hover:-translate-y-1 hover:-translate-x-1 hover:shadow-[6px_6px_0px_0px_#0D0D0D] active:translate-y-1 active:translate-x-1 active:shadow-none transition-all'
-													title='Hapus'>
-													<svg className='w-6 h-6' fill='none' stroke='currentColor' strokeWidth={3} viewBox='0 0 24 24'><path strokeLinecap='round' strokeLinejoin='round' d='M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16'/></svg>
-												</button>
-											</div>
-										) : (
-											<span className='px-3 py-1.5 bg-white border-[3px] border-[#0D0D0D] text-xs font-black uppercase shadow-[2px_2px_0px_0px_#0D0D0D] text-[#6366F1] flex items-center gap-1.5 shrink-0 self-start sm:self-auto'>
-												👁️ Pantau
-											</span>
-										)}
 									</div>
-
-									<div className='flex flex-wrap gap-3 mb-8'>
-										{/* Badge Pertemuan */}
-										{journal.pertemuan_ke && <span className='px-4 py-2 bg-white text-[#0D0D0D] text-xs font-black uppercase tracking-widest border-[4px] border-[#0D0D0D] shadow-[4px_4px_0px_0px_#0D0D0D] transform rotate-1'>PERTEMUAN {journal.pertemuan_ke}</span>}
-
-										{/* Badge Metode Pembelajaran */}
-										{journal.metode && (
-											<span className='px-4 py-2 bg-purple-100 text-purple-950 text-xs font-black uppercase tracking-widest border-[4px] border-[#0D0D0D] shadow-[4px_4px_0px_0px_#0D0D0D] flex items-center gap-1.5'>
-												<span>🎯</span> {journal.metode}
-											</span>
-										)}
-
-										{journal.tuntas ? (
-											<span className='px-4 py-2 bg-[#00A693] text-white text-xs font-black uppercase tracking-widest border-[4px] border-[#0D0D0D] shadow-[4px_4px_0px_0px_#0D0D0D] transform -rotate-1'>TUNTAS</span>
-										) : (
-											<span className='px-4 py-2 bg-[#E8451A] text-white text-xs font-black uppercase tracking-widest border-[4px] border-[#0D0D0D] shadow-[4px_4px_0px_0px_#0D0D0D] transform -rotate-1'>BELUM TUNTAS</span>
-										)}
-									</div>
-
-									<div className='border-t-[4px] border-dashed border-[#0D0D0D] pt-8'>
-										<div className='mb-8'>
-											<h4 className='text-xs font-black text-white uppercase tracking-widest mb-3 bg-[#0D0D0D] inline-block px-4 py-2 transform -skew-x-6'>📝 MATERI POKOK</h4>
-											<p className='text-[#0D0D0D] font-bold text-xl leading-relaxed bg-[#FFF5F0] border-[4px] border-[#0D0D0D] shadow-[4px_4px_0px_0px_#0D0D0D] p-5'>{journal.materi}</p>
-										</div>
-
-										<div className='grid grid-cols-1 md:grid-cols-2 gap-8'>
-											<div className='bg-white p-6 border-[4px] border-[#0D0D0D] shadow-[6px_6px_0px_0px_#0D0D0D] relative'>
-												<div className='absolute -top-5 -right-5 text-4xl transform rotate-12 bg-[#F5C518] rounded-full border-[3px] border-[#0D0D0D] shadow-[2px_2px_0px_0px_#0D0D0D] w-12 h-12 flex items-center justify-center'>🎯</div>
-												<h4 className='text-[10px] font-black text-white uppercase tracking-widest mb-4 bg-[#0D0D0D] px-3 py-1.5 inline-block'>KEGIATAN</h4>
-												<p className='text-base text-[#0D0D0D] font-bold'>{journal.kegiatan || '-'}</p>
-											</div>
-											<div className='bg-[#FFF5F0] p-6 border-[4px] border-[#0D0D0D] shadow-[6px_6px_0px_0px_#0D0D0D] relative mt-4 md:mt-0'>
-												<div className='absolute -top-5 -right-5 text-4xl transform -rotate-12 bg-[#E8451A] rounded-full border-[3px] border-[#0D0D0D] shadow-[2px_2px_0px_0px_#0D0D0D] w-12 h-12 flex items-center justify-center'>💡</div>
-												<div className='mb-3'>
-													<h4 className='text-[10px] font-black text-white uppercase tracking-widest bg-[#0D0D0D] px-3 py-1.5 inline-block'>EVALUASI / CATATAN</h4>
-												</div>
-												<p className='text-sm text-[#0D0D0D] font-bold mt-2'>{journal.hambatan ? `Hambatan: ${journal.hambatan}` : 'Tidak ada hambatan.'}</p>
-												{journal.solusi && (
-													<p className='text-sm text-[#0D0D0D] font-bold mt-3 pt-3 border-t-[3px] border-dashed border-[#0D0D0D]'>✅ Solusi: {journal.solusi}</p>
-												)}
-											</div>
-										</div>
-									</div>
-								</div>
-							</div>
-						);
-					})}
+								</article>
+							);
+						})}
 					</div>
 				)}
 			</div>
 
 			{/* MODAL FORM */}
 			{isModalOpen && (
-				<div className='fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#0D0D0D]/60 backdrop-blur-sm'>
-					<div className='bg-white w-full max-w-2xl border-[4px] border-[#0D0D0D] shadow-[8px_8px_0px_0px_#0D0D0D] max-h-[90vh] overflow-y-auto animate-in fade-in zoom-in duration-200 [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none] rounded-none'>
-						<form onSubmit={handleSubmit}>
-							<div className='sticky top-0 bg-[#F5C518] px-8 py-5 border-b-[4px] border-[#0D0D0D] flex justify-between items-center z-10'>
-								<h2 className='text-2xl font-black text-[#0D0D0D] uppercase tracking-widest'>{isEditing ? 'EDIT JURNAL' : 'JURNAL BARU'}</h2>
+				<div className='fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-[#18181B]/60 backdrop-blur-sm'>
+					<div className='bg-white w-full max-w-2xl border-2 border-[#18181B] rounded-2xl shadow-[6px_6px_0px_0px_#18181B] max-h-[92dvh] overflow-y-auto [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none] flex flex-col'>
+						<form onSubmit={handleSubmit} className='flex flex-col'>
+							<div className='sticky top-0 bg-[#EDEAE2] px-4 sm:px-6 py-4 border-b-2 border-[#18181B] flex justify-between items-center z-10'>
+								<div>
+									<p className='text-[10px] font-black uppercase tracking-wider text-[#18181B]/65'>
+										Formulir Dokumentasi KBM
+									</p>
+									<h2 className='text-lg sm:text-xl font-black text-[#18181B] tracking-tight'>
+										{isEditing ? 'Edit Jurnal Guru' : 'Buat Jurnal Baru'}
+									</h2>
+								</div>
 								<button
 									type='button'
 									onClick={() => setIsModalOpen(false)}
-									className='w-10 h-10 flex items-center justify-center bg-white border-[3px] border-[#0D0D0D] shadow-[2px_2px_0px_0px_#0D0D0D] hover:bg-[#E8451A] hover:text-white transition-colors rounded-none'>
-									<svg className='w-6 h-6' fill='none' stroke='currentColor' strokeWidth={3} viewBox='0 0 24 24'><path strokeLinecap='round' strokeLinejoin='round' d='M6 18L18 6M6 6l12 12'/></svg>
+									aria-label='Tutup formulir'
+									className='w-11 h-11 flex items-center justify-center bg-white hover:bg-[#E07A5F] text-[#18181B] border-2 border-[#18181B] rounded-xl shadow-[2px_2px_0px_0px_#18181B] transition-colors cursor-pointer'>
+									<X className='w-5 h-5' strokeWidth={2.5} />
 								</button>
 							</div>
 
-							<div className='p-8 space-y-6 bg-[#FFF5F0]'>
+							<div className='p-4 sm:p-6 space-y-5 bg-[#F6F4EF]'>
+								{!isEditing && allMergedJadwal.length > 0 && (
+									<div className='p-3 bg-[#EAF7F0] border-2 border-[#18181B] rounded-xl shadow-[2px_2px_0px_0px_#18181B] flex flex-wrap items-center justify-between gap-2 text-xs'>
+										<span className='font-bold text-[#18181B] inline-flex items-center gap-1.5'>
+											<Calendar className='w-4 h-4 shrink-0 text-[#2D7A58]' strokeWidth={2.5} />
+											<span>Ingin mengisi kelas, mapel, dan jam sesuai jadwal mengajar?</span>
+										</span>
+										<button
+											type='button'
+											onClick={() => {
+												setIsModalOpen(false);
+												setIsJadwalPopupOpen(true);
+											}}
+											className='px-3 py-1.5 bg-[#F2CC8F] hover:bg-[#e7bd79] border-2 border-[#18181B] rounded-lg font-black uppercase text-[11px] text-[#18181B] cursor-pointer'>
+											Pilih dari Jadwal
+										</button>
+									</div>
+								)}
 								{!isEditing && restoredFromDraft && (
-									<div className='p-3 bg-amber-100 border-[3px] border-[#0D0D0D] shadow-[3px_3px_0px_0px_#0D0D0D] flex flex-wrap items-center justify-between gap-2 text-xs'>
-										<span className='font-bold text-[#0D0D0D]'>
-											📝 Draft ketikan dari sesi sebelumnya otomatis dipulihkan.
+									<div className='p-3.5 bg-[#FBF5E6] border-2 border-[#18181B] rounded-xl shadow-[2px_2px_0px_0px_#18181B] flex flex-wrap items-center justify-between gap-2 text-xs'>
+										<span className='font-bold text-[#18181B] inline-flex items-center gap-1.5'>
+											<FileText className='w-4 h-4 shrink-0' strokeWidth={2.5} />
+											<span>Draft ketikan dari sesi sebelumnya otomatis dipulihkan.</span>
 										</span>
 										<button
 											type='button'
 											onClick={handleDiscardDraftAndReset}
-											className='px-3 py-1 bg-white border-[2px] border-[#0D0D0D] font-black uppercase text-[11px] hover:bg-rose-100 cursor-pointer'
-										>
-											Buang Draft & Reset
+											className='px-3 py-1.5 bg-white hover:bg-[#FBEAE4] border-2 border-[#18181B] rounded-lg font-black uppercase text-[11px] text-[#18181B] cursor-pointer'>
+											Buang Draft &amp; Reset
 										</button>
 									</div>
 								)}
+
 								{/* Card Pilihan Tipe Agenda / Format Kegiatan */}
-								<div className='p-4 bg-white border-[3px] border-[#0D0D0D] shadow-[4px_4px_0px_0px_#0D0D0D] space-y-3'>
+								<div className='p-4 bg-white border-2 border-[#18181B] rounded-2xl shadow-[3px_3px_0px_0px_#18181B] space-y-3'>
 									<div className='flex items-center justify-between flex-wrap gap-2'>
-										<label className='block text-xs font-black text-[#0D0D0D] uppercase tracking-wider'>
+										<label className='block text-xs font-black text-[#18181B] uppercase tracking-wider'>
 											Tipe Agenda / Format Kegiatan
 										</label>
 										{(formData.is_tugas_luar || formData.is_kegiatan_sekolah) && (
-											<span className={`text-[10px] font-black uppercase px-2 py-0.5 border border-[#0D0D0D] ${
-												formData.is_kegiatan_sekolah ? 'bg-purple-600 text-white' : 'bg-[#2F80ED] text-white'
+											<span className={`text-[10px] font-black uppercase px-2.5 py-0.5 rounded-md border border-[#18181B] text-[#18181B] ${
+												formData.is_kegiatan_sekolah ? 'bg-[#EDEAE2]' : 'bg-[#6C91BF]/35'
 											}`}>
 												Dispensasi Presensi Siswa
 											</span>
@@ -1807,22 +2033,24 @@ export default function JurnalPage() {
 													status_kehadiran: 'Normal',
 												}));
 											}}
-											className={`p-3 border-[3px] text-left transition-all rounded-none flex flex-col justify-between gap-1.5 cursor-pointer ${
+											className={`p-3 border-2 rounded-xl text-left transition-all flex flex-col justify-between gap-2 cursor-pointer ${
 												!formData.is_tugas_luar && !formData.is_kegiatan_sekolah
-													? 'bg-[#F5C518] border-[#0D0D0D] shadow-[3px_3px_0px_0px_#0D0D0D] translate-x-[-1px] translate-y-[-1px]'
-													: 'bg-white border-[#0D0D0D]/40 hover:border-[#0D0D0D] hover:bg-gray-50'
+													? 'bg-[#F2CC8F] border-[#18181B] shadow-[3px_3px_0px_0px_#18181B] -translate-x-[1px] -translate-y-[1px]'
+													: 'bg-[#F6F4EF] border-[#18181B]/35 hover:border-[#18181B] hover:bg-white'
 											}`}>
 											<div className='flex items-center justify-between'>
-												<span className='text-xl'>🏫</span>
+												<div className='w-8 h-8 rounded-lg bg-white border-2 border-[#18181B] flex items-center justify-center text-[#18181B]'>
+													<School className='w-4 h-4' strokeWidth={2.5} />
+												</div>
 												{!formData.is_tugas_luar && !formData.is_kegiatan_sekolah && (
-													<span className='w-2.5 h-2.5 bg-[#0D0D0D] rounded-full'></span>
+													<Check className='w-4 h-4 text-[#18181B]' strokeWidth={3} />
 												)}
 											</div>
 											<div>
-												<div className='text-xs font-black uppercase tracking-tight text-[#0D0D0D]'>
+												<div className='text-xs font-black uppercase tracking-tight text-[#18181B]'>
 													KBM di Kelas
 												</div>
-												<div className='text-[10px] font-medium text-gray-700 leading-tight mt-0.5'>
+												<div className='text-[11px] font-medium text-[#18181B]/75 leading-snug mt-0.5'>
 													Tatap muka reguler, wajib presensi siswa
 												</div>
 											</div>
@@ -1841,22 +2069,24 @@ export default function JurnalPage() {
 													metode: prev.metode === 'Ceramah' ? 'Penugasan' : prev.metode,
 												}));
 											}}
-											className={`p-3 border-[3px] text-left transition-all rounded-none flex flex-col justify-between gap-1.5 cursor-pointer ${
+											className={`p-3 border-2 rounded-xl text-left transition-all flex flex-col justify-between gap-2 cursor-pointer ${
 												formData.is_tugas_luar
-													? 'bg-[#EBF5FF] border-[#2F80ED] shadow-[3px_3px_0px_0px_#2F80ED] translate-x-[-1px] translate-y-[-1px]'
-													: 'bg-white border-[#0D0D0D]/40 hover:border-[#0D0D0D] hover:bg-gray-50'
+													? 'bg-[#6C91BF]/35 border-[#18181B] shadow-[3px_3px_0px_0px_#18181B] -translate-x-[1px] -translate-y-[1px]'
+													: 'bg-[#F6F4EF] border-[#18181B]/35 hover:border-[#18181B] hover:bg-white'
 											}`}>
 											<div className='flex items-center justify-between'>
-												<span className='text-xl'>✈️</span>
+												<div className='w-8 h-8 rounded-lg bg-white border-2 border-[#18181B] flex items-center justify-center text-[#18181B]'>
+													<Briefcase className='w-4 h-4' strokeWidth={2.5} />
+												</div>
 												{formData.is_tugas_luar && (
-													<span className='w-2.5 h-2.5 bg-[#2F80ED] rounded-full'></span>
+													<Check className='w-4 h-4 text-[#18181B]' strokeWidth={3} />
 												)}
 											</div>
 											<div>
-												<div className='text-xs font-black uppercase tracking-tight text-[#0D0D0D]'>
+												<div className='text-xs font-black uppercase tracking-tight text-[#18181B]'>
 													Tugas Luar / Dinas
 												</div>
-												<div className='text-[10px] font-medium text-gray-700 leading-tight mt-0.5'>
+												<div className='text-[11px] font-medium text-[#18181B]/75 leading-snug mt-0.5'>
 													Rapat dinas, workshop, lomba santri
 												</div>
 											</div>
@@ -1874,22 +2104,24 @@ export default function JurnalPage() {
 													status_kehadiran: 'Kegiatan Sekolah',
 												}));
 											}}
-											className={`p-3 border-[3px] text-left transition-all rounded-none flex flex-col justify-between gap-1.5 cursor-pointer ${
+											className={`p-3 border-2 rounded-xl text-left transition-all flex flex-col justify-between gap-2 cursor-pointer ${
 												formData.is_kegiatan_sekolah
-													? 'bg-[#F3E8FF] border-purple-600 shadow-[3px_3px_0px_0px_#9333EA] translate-x-[-1px] translate-y-[-1px]'
-													: 'bg-white border-[#0D0D0D]/40 hover:border-[#0D0D0D] hover:bg-gray-50'
+													? 'bg-[#EDEAE2] border-[#18181B] shadow-[3px_3px_0px_0px_#18181B] -translate-x-[1px] -translate-y-[1px]'
+													: 'bg-[#F6F4EF] border-[#18181B]/35 hover:border-[#18181B] hover:bg-white'
 											}`}>
 											<div className='flex items-center justify-between'>
-												<span className='text-xl'>🎪</span>
+												<div className='w-8 h-8 rounded-lg bg-white border-2 border-[#18181B] flex items-center justify-center text-[#18181B]'>
+													<Flag className='w-4 h-4' strokeWidth={2.5} />
+												</div>
 												{formData.is_kegiatan_sekolah && (
-													<span className='w-2.5 h-2.5 bg-purple-600 rounded-full'></span>
+													<Check className='w-4 h-4 text-[#18181B]' strokeWidth={3} />
 												)}
 											</div>
 											<div>
-												<div className='text-xs font-black uppercase tracking-tight text-[#0D0D0D]'>
+												<div className='text-xs font-black uppercase tracking-tight text-[#18181B]'>
 													Kegiatan Sekolah
 												</div>
-												<div className='text-[10px] font-medium text-gray-700 leading-tight mt-0.5'>
+												<div className='text-[11px] font-medium text-[#18181B]/75 leading-snug mt-0.5'>
 													Hari Santri, Upacara, Event PHBI/PHBN
 												</div>
 											</div>
@@ -1898,12 +2130,12 @@ export default function JurnalPage() {
 								</div>
 
 								{/* Baris 1: Kelas & Mapel (Pemicu Hitung Pertemuan) */}
-								<div className='grid grid-cols-1 md:grid-cols-2 gap-4'>
+								<div className='grid grid-cols-1 md:grid-cols-2 gap-3.5'>
 									<div>
-										<label className='block text-sm font-black text-[#0D0D0D] uppercase tracking-widest mb-2'>
+										<label className='block text-xs font-black text-[#18181B] uppercase tracking-wider mb-1.5'>
 											Kelas
 											{userRole === 'Guru' && teacherAssignments.length > 0 && (
-												<span className='text-[10px] text-[#00A693] font-bold ml-1.5 lowercase tracking-normal'>(sesuai jadwal ajar)</span>
+												<span className='text-[10px] text-[#2D7A58] font-bold ml-1.5 lowercase tracking-normal'>(sesuai jadwal ajar)</span>
 											)}
 										</label>
 										<div className='relative'>
@@ -1911,20 +2143,22 @@ export default function JurnalPage() {
 												required
 												value={formData.kelas}
 												onChange={(e) => handleKelasChange(e.target.value)}
-												className='neo-input appearance-none w-full px-4 py-3 bg-white border-[3px] border-[#0D0D0D] text-[#0D0D0D] font-bold shadow-[4px_4px_0px_0px_#0D0D0D] focus:shadow-[6px_6px_0px_0px_#0D0D0D] focus:bg-[#F5C518] outline-none rounded-none uppercase cursor-pointer'>
-												<option value=''>PILIH KELAS</option>
+												className='neo-input !h-11 !py-2 !pr-9 appearance-none w-full bg-white text-base sm:text-sm font-bold cursor-pointer'>
+												<option value=''>Pilih Kelas</option>
 												{formKelasList.map((k) => (
-													<option key={k.id || (k.kelas || k.nama_kelas)} value={k.kelas || k.nama_kelas}>{k.kelas || k.nama_kelas}</option>
+													<option key={k.id || (k.kelas || k.nama_kelas)} value={k.kelas || k.nama_kelas}>
+														{k.kelas || k.nama_kelas}
+													</option>
 												))}
 											</select>
-											<div className='absolute inset-y-0 right-0 pr-3 flex items-center pointer-events-none text-[#0D0D0D] font-bold'>▼</div>
+											<ChevronDown className='w-4 h-4 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none text-[#18181B]' strokeWidth={2.5} />
 										</div>
 									</div>
 									<div>
-										<label className='block text-sm font-black text-[#0D0D0D] uppercase tracking-widest mb-2'>
+										<label className='block text-xs font-black text-[#18181B] uppercase tracking-wider mb-1.5'>
 											Mata Pelajaran
 											{userRole === 'Guru' && teacherAssignments.length > 0 && (
-												<span className='text-[10px] text-[#00A693] font-bold ml-1.5 lowercase tracking-normal'>(sesuai jadwal ajar)</span>
+												<span className='text-[10px] text-[#2D7A58] font-bold ml-1.5 lowercase tracking-normal'>(sesuai jadwal ajar)</span>
 											)}
 										</label>
 										<div className='relative'>
@@ -1932,48 +2166,52 @@ export default function JurnalPage() {
 												required
 												value={formData.mapel}
 												onChange={(e) => handleMapelChange(e.target.value)}
-												className='neo-input appearance-none w-full px-4 py-3 bg-white border-[3px] border-[#0D0D0D] text-[#0D0D0D] font-bold shadow-[4px_4px_0px_0px_#0D0D0D] focus:shadow-[6px_6px_0px_0px_#0D0D0D] focus:bg-[#F5C518] outline-none rounded-none uppercase cursor-pointer'>
-												<option value=''>PILIH MAPEL</option>
+												className='neo-input !h-11 !py-2 !pr-9 appearance-none w-full bg-white text-base sm:text-sm font-bold cursor-pointer'>
+												<option value=''>Pilih Mapel</option>
 												{formMapelList.map((m) => (
-													<option key={m.id || (m.mapel || m.nama_mapel)} value={m.mapel || m.nama_mapel}>{m.mapel || m.nama_mapel}</option>
+													<option key={m.id || (m.mapel || m.nama_mapel)} value={m.mapel || m.nama_mapel}>
+														{m.mapel || m.nama_mapel}
+													</option>
 												))}
 											</select>
-											<div className='absolute inset-y-0 right-0 pr-3 flex items-center pointer-events-none text-[#0D0D0D] font-bold'>▼</div>
+											<ChevronDown className='w-4 h-4 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none text-[#18181B]' strokeWidth={2.5} />
 										</div>
 									</div>
 								</div>
 
 								{/* Baris 2: Tanggal, Jam, Pertemuan */}
-								<div className='grid grid-cols-1 md:grid-cols-3 gap-4'>
+								<div className='grid grid-cols-1 sm:grid-cols-3 gap-3.5'>
 									<div>
-										<label className='block text-sm font-black text-[#0D0D0D] uppercase tracking-widest mb-2'>Tanggal</label>
+										<label className='block text-xs font-black text-[#18181B] uppercase tracking-wider mb-1.5'>Tanggal</label>
 										<input
 											type='date'
 											required
 											value={formData.tanggal}
 											onChange={(e) => setFormData({ ...formData, tanggal: e.target.value })}
-											className={`neo-input w-full px-4 py-3 bg-white border-[3px] ${
+											className={`neo-input !h-11 !py-2 w-full text-base sm:text-sm font-bold cursor-pointer ${
 												!isEditing && formData.tanggal && formData.tanggal !== getTodayDateString()
-													? 'border-[#E8451A] bg-amber-50'
-													: 'border-[#0D0D0D]'
-											} text-[#0D0D0D] font-bold shadow-[4px_4px_0px_0px_#0D0D0D] focus:shadow-[6px_6px_0px_0px_#0D0D0D] focus:bg-[#F5C518] outline-none rounded-none cursor-pointer`}
+													? '!border-[#E07A5F] bg-[#FBEAE4]'
+													: 'bg-white'
+											}`}
 										/>
 										{!isEditing && formData.tanggal && formData.tanggal !== getTodayDateString() && (
-											<div className='mt-1.5 flex items-center justify-between gap-2 text-[11px] font-bold text-[#E8451A]'>
-												<span>⚠️ Bukan tanggal hari ini</span>
+											<div className='mt-1.5 flex items-center justify-between gap-2 text-[11px] font-bold text-[#B44A2D]'>
+												<span className='inline-flex items-center gap-1'>
+													<AlertTriangle className='w-3.5 h-3.5' strokeWidth={2.5} />
+													<span>Bukan hari ini</span>
+												</span>
 												<button
 													type='button'
 													onClick={() => setFormData((prev) => ({ ...prev, tanggal: getTodayDateString() }))}
-													className='px-2 py-0.5 bg-[#00E599] text-[#0D0D0D] border border-[#0D0D0D] font-black uppercase text-[10px] cursor-pointer hover:bg-emerald-300'
-												>
+													className='px-2 py-0.5 bg-[#52B788] text-[#18181B] border border-[#18181B] rounded-md font-black uppercase text-[10px] cursor-pointer'>
 													Set Hari Ini
 												</button>
 											</div>
 										)}
 									</div>
 									<div>
-										<label className='block text-sm font-black text-[#0D0D0D] uppercase tracking-widest mb-2'>
-											Jam Ke- {loadingConflictCheck && <span className='text-[10px] text-gray-500 lowercase animate-pulse font-normal'>(cek...)</span>}
+										<label className='block text-xs font-black text-[#18181B] uppercase tracking-wider mb-1.5'>
+											Jam Ke- {loadingConflictCheck && <span className='text-[10px] text-[#18181B]/60 lowercase animate-pulse font-normal'>(cek...)</span>}
 										</label>
 										<input
 											type='text'
@@ -1982,61 +2220,59 @@ export default function JurnalPage() {
 											value={formData.jam_ke}
 											onChange={(e) => setFormData({ ...formData, jam_ke: e.target.value })}
 											onBlur={() => setFormData((prev) => ({ ...prev, jam_ke: normalizeJamKe(prev.jam_ke) }))}
-											className={`neo-input w-full px-4 py-3 bg-white border-[3px] ${currentJamConflict ? 'border-[#E8451A] bg-rose-50 text-[#E8451A]' : 'border-[#0D0D0D] text-[#0D0D0D]'} font-bold shadow-[4px_4px_0px_0px_#0D0D0D] focus:shadow-[6px_6px_0px_0px_#0D0D0D] focus:bg-[#F5C518] outline-none rounded-none`}
+											className={`neo-input !h-11 !py-2 w-full text-base sm:text-sm font-bold ${
+												currentJamConflict ? '!border-[#E07A5F] bg-[#FBEAE4] text-[#B44A2D]' : 'bg-white text-[#18181B]'
+											}`}
 										/>
 										{currentJamConflict && (
-											<div className='flex items-center gap-1 mt-1.5 text-[11px] font-black text-[#E8451A] uppercase tracking-wider'>
-												<span>⚠️</span>
+											<div className='flex items-center gap-1 mt-1.5 text-[11px] font-black text-[#B44A2D]'>
+												<AlertTriangle className='w-3.5 h-3.5 shrink-0' strokeWidth={2.5} />
 												<span>Bentrok ({currentJamConflict.conflicts?.length > 0 ? `Jam ${currentJamConflict.conflicts.join(', ')}` : currentJamConflict.session.jam_ke})</span>
 											</div>
 										)}
 									</div>
 									<div>
-										<label className='block text-sm font-black text-[#0D0D0D] uppercase tracking-widest mb-2'>
-											Pertemuan <span className='text-[10px] text-[#E8451A]'>(Auto)</span>
+										<label className='block text-xs font-black text-[#18181B] uppercase tracking-wider mb-1.5'>
+											Pertemuan <span className='text-[10px] text-[#B44A2D]'>(Auto)</span>
 										</label>
 										<input
 											type='text'
 											placeholder='Auto'
 											value={formData.pertemuan_ke}
 											onChange={(e) => setFormData({ ...formData, pertemuan_ke: e.target.value })}
-											className='neo-input w-full px-4 py-3 bg-[#E8E8E8] border-[3px] border-[#0D0D0D] text-[#0D0D0D] font-black shadow-[4px_4px_0px_0px_#0D0D0D] focus:shadow-[6px_6px_0px_0px_#0D0D0D] focus:bg-white outline-none rounded-none'
+											className='neo-input !h-11 !py-2 w-full bg-[#EDEAE2] focus:bg-white text-base sm:text-sm font-black'
 										/>
 									</div>
 
-									{/* BANNER KONFLIK JAM MENGAJAR (Full-Width Responsive Span 3 Kolom) */}
+									{/* BANNER KONFLIK JAM MENGAJAR */}
 									{currentJamConflict && (
-										<div className='col-span-1 md:col-span-3 border-[3px] border-[#0D0D0D] bg-[#FFF8E7] p-3.5 sm:p-4 shadow-[4px_4px_0px_0px_#E8451A] animate-in fade-in duration-200 mt-1'>
+										<div className='col-span-1 sm:col-span-3 border-2 border-[#18181B] bg-[#FBEAE4] rounded-2xl p-3.5 sm:p-4 shadow-[3px_3px_0px_0px_#18181B] mt-1'>
 											<div className='flex flex-col sm:flex-row sm:items-center justify-between gap-3'>
 												<div className='flex items-start gap-2.5 sm:gap-3'>
-													<div className='p-1.5 sm:p-2 bg-[#E8451A] border-[2px] border-[#0D0D0D] shadow-[2px_2px_0px_0px_#0D0D0D] text-white shrink-0 mt-0.5'>
-														<svg className='w-4 h-4 sm:w-5 sm:h-5' fill='none' stroke='currentColor' viewBox='0 0 24 24' strokeWidth='2.5'>
-															<path strokeLinecap='round' strokeLinejoin='round' d='M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z' />
-														</svg>
+													<div className='w-9 h-9 rounded-xl bg-[#E07A5F] border-2 border-[#18181B] text-[#18181B] flex items-center justify-center shrink-0 mt-0.5'>
+														<AlertTriangle className='w-4 h-4' strokeWidth={2.5} />
 													</div>
 													<div className='space-y-1 text-xs'>
 														<div className='flex flex-wrap items-center gap-2'>
-															<span className='font-black text-[#0D0D0D] text-xs sm:text-sm uppercase tracking-wide'>
-																Konflik Jam Mengajar Terdeteksi!
+															<span className='font-black text-[#18181B] text-xs sm:text-sm uppercase'>
+																Konflik Jam Mengajar Terdeteksi
 															</span>
-															<span className='px-2 py-0.5 bg-[#E8451A] text-white font-black text-[10px] uppercase border border-[#0D0D0D]'>
+															<span className='px-2 py-0.5 rounded-md bg-[#E07A5F] text-[#18181B] font-black text-[10px] uppercase border border-[#18181B]'>
 																Jam ke-{formData.jam_ke}
 															</span>
 														</div>
-														<p className='text-gray-800 leading-relaxed font-medium'>
+														<p className='text-[#18181B]/85 leading-relaxed font-medium'>
 															Jam ke-<b>{formData.jam_ke}</b> di kelas <b>{formData.kelas}</b> sudah terisi KBM{' '}
-															<b className='text-[#0D0D0D]'>{currentJamConflict.session.mapel}</b> ({currentJamConflict.session.users?.nama_lengkap || 'Guru lain'} - Jam {currentJamConflict.session.jam_ke}).
+															<b>{currentJamConflict.session.mapel}</b> ({currentJamConflict.session.users?.nama_lengkap || 'Guru lain'} - Jam {currentJamConflict.session.jam_ke}).
 														</p>
-														<div className='flex items-center gap-1.5 pt-1 text-[11px] font-bold text-[#0D0D0D]'>
-															<span className='text-emerald-700 font-black text-sm'>✓</span>
-															<span>
-																Ketikan Anda aman. Anda tetap dapat menyimpan antrean ini dan melaporkannya ke Admin via WhatsApp.
-															</span>
+														<div className='flex items-center gap-1.5 pt-0.5 text-[11px] font-bold text-[#18181B]'>
+															<Check className='w-4 h-4 text-[#2D7A58] shrink-0' strokeWidth={3} />
+															<span>Ketikan Anda aman. Anda tetap dapat menyimpan antrean ini dan melaporkannya ke Admin via WhatsApp.</span>
 														</div>
 													</div>
 												</div>
-												<div className='shrink-0 self-start sm:self-center'>
-													<span className='inline-block px-3 py-1 bg-[#00E599] text-[#0D0D0D] font-black text-[11px] uppercase border-[2px] border-[#0D0D0D] shadow-[2px_2px_0px_0px_#0D0D0D]'>
+												<div className='shrink-0'>
+													<span className='inline-block px-3 py-1 rounded-lg bg-[#52B788] text-[#18181B] font-black text-[11px] uppercase border-2 border-[#18181B]'>
 														Antrean Diizinkan
 													</span>
 												</div>
@@ -2046,58 +2282,63 @@ export default function JurnalPage() {
 								</div>
 
 								{/* Waktu KBM Real-Time Card */}
-								<div className='bg-white p-4 border-[3px] border-[#0D0D0D] shadow-[4px_4px_0px_0px_#0D0D0D] space-y-3'>
-									<div className='flex items-center justify-between border-b-[2px] border-dashed border-[#0D0D0D] pb-2'>
+								<div className='bg-white p-4 border-2 border-[#18181B] rounded-2xl shadow-[3px_3px_0px_0px_#18181B] space-y-3'>
+									<div className='flex items-center justify-between border-b-2 border-dashed border-[#18181B]/20 pb-2.5'>
 										<div className='flex items-center gap-2'>
-											<span className='text-base'>⏱️</span>
-											<span className='text-xs font-black uppercase tracking-wider text-[#0D0D0D]'>Kehadiran KBM Real-Time</span>
+											<Clock className='w-4 h-4 text-[#18181B]' strokeWidth={2.5} />
+											<span className='text-xs font-black uppercase tracking-wider text-[#18181B]'>Kehadiran KBM Real-Time</span>
 										</div>
-										<span className='text-[10px] font-black uppercase bg-[#0D0D0D] text-white px-2 py-0.5'>Server Timestamp</span>
+										<span className='text-[10px] font-black uppercase bg-[#18181B] text-white px-2 py-0.5 rounded-md'>Server Timestamp</span>
 									</div>
 
-									<div className='grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1'>
+									<div className='grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-1'>
 										{/* Jam Mulai */}
-										<div className='bg-[#FFF5F0] p-2.5 border-[2px] border-[#0D0D0D]'>
-											<div className='text-[10px] font-black text-gray-600 uppercase flex items-center gap-1 mb-1'>
-												<span>🟢</span> Mulai (Presensi Siswa)
+										<div className='bg-[#F6F4EF] p-3 rounded-xl border-2 border-[#18181B]'>
+											<div className='text-[10px] font-black text-[#18181B]/65 uppercase flex items-center gap-1 mb-1'>
+												<CheckCircle2 className='w-3.5 h-3.5 text-[#2D7A58]' strokeWidth={2.5} />
+												<span>Mulai (Presensi)</span>
 											</div>
-											<div className='font-black text-sm text-[#0D0D0D]'>
+											<div className='font-black text-sm text-[#18181B]'>
 												{checkingAbsensi ? (
-													<span className='text-xs text-gray-500 animate-pulse'>Memeriksa...</span>
+													<span className='text-xs text-[#18181B]/60 animate-pulse'>Memeriksa...</span>
 												) : (matchedAbsensi?.jam_mulai || (isEditing && formData.jam_mulai)) ? (
-													<span className='text-[#00A693] font-black'>{matchedAbsensi?.jam_mulai || formData.jam_mulai?.slice(0, 5)} WIB</span>
+													<span className='text-[#2D7A58] font-black'>{matchedAbsensi?.jam_mulai || formData.jam_mulai?.slice(0, 5)} WIB</span>
 												) : (
-													<span className='text-xs text-red-600 font-bold'>Belum Tercatat</span>
+													<span className='text-xs text-[#B44A2D] font-bold'>Belum Tercatat</span>
 												)}
 											</div>
 										</div>
 
 										{/* Jam Selesai */}
-										<div className='bg-[#FFF5F0] p-2.5 border-[2px] border-[#0D0D0D]'>
-											<div className='text-[10px] font-black text-gray-600 uppercase flex items-center gap-1 mb-1'>
-												<span>🏁</span> Selesai (Simpan Jurnal)
+										<div className='bg-[#F6F4EF] p-3 rounded-xl border-2 border-[#18181B]'>
+											<div className='text-[10px] font-black text-[#18181B]/65 uppercase flex items-center gap-1 mb-1'>
+												<Flag className='w-3.5 h-3.5 text-[#18181B]' strokeWidth={2.5} />
+												<span>Selesai (Simpan)</span>
 											</div>
-											<div className='font-black text-sm text-[#0D0D0D]'>
+											<div className='font-black text-sm text-[#18181B]'>
 												{isEditing && formData.jam_selesai ? (
 													<span>{formData.jam_selesai?.slice(0, 5)} WIB</span>
 												) : (
-													<span className='text-[#2F80ED]'>{currentTimeStr} WIB <span className='text-[9px] font-bold text-gray-500'>(Sekarang)</span></span>
+													<span>
+														{currentTimeStr} WIB <span className='text-[10px] font-bold text-[#18181B]/60'>(Sekarang)</span>
+													</span>
 												)}
 											</div>
 										</div>
 
 										{/* Estimasi Durasi */}
-										<div className='bg-[#FFF5F0] p-2.5 border-[2px] border-[#0D0D0D]'>
-											<div className='text-[10px] font-black text-gray-600 uppercase flex items-center gap-1 mb-1'>
-												<span>⏳</span> Durasi KBM
+										<div className='bg-[#F6F4EF] p-3 rounded-xl border-2 border-[#18181B]'>
+											<div className='text-[10px] font-black text-[#18181B]/65 uppercase flex items-center gap-1 mb-1'>
+												<Timer className='w-3.5 h-3.5 text-[#18181B]' strokeWidth={2.5} />
+												<span>Durasi KBM</span>
 											</div>
-											<div className='font-black text-sm text-[#0D0D0D]'>
+											<div className='font-black text-sm text-[#18181B]'>
 												{(() => {
 													const start = matchedAbsensi?.jam_mulai || (isEditing && formData.jam_mulai) || null;
 													const end = (isEditing && formData.jam_selesai) || currentTimeStr;
-													if (!start) return <span className='text-xs text-gray-500'>-</span>;
+													if (!start) return <span className='text-xs text-[#18181B]/50'>-</span>;
 													const dur = calculateDurationMinutes(start, end);
-													return <span className={dur < 20 ? 'text-[#E8451A]' : 'text-[#00A693]'}>{formatDurationString(dur, false)}</span>;
+													return <span className={dur < 20 ? 'text-[#B44A2D]' : 'text-[#2D7A58]'}>{formatDurationString(dur, false)}</span>;
 												})()}
 											</div>
 										</div>
@@ -2124,42 +2365,43 @@ export default function JurnalPage() {
 										const sched = getExpectedScheduleTimes(formData.jam_ke, formData.tanggal);
 
 										return (
-											<div className={`p-2.5 border-[2px] ${badge.border} ${badge.bg} flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs`}>
+											<div className={`p-3 rounded-xl border-2 ${badge.border} ${badge.bg} flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs`}>
 												<div className='flex items-center gap-2'>
-													<span className='font-bold text-gray-700'>Status Audit KBM:</span>
+													<span className='font-bold text-[#18181B]/75'>Status Audit KBM:</span>
 													<span className={`font-black ${badge.text} flex items-center gap-1.5`}>
-														<span>{badge.icon}</span> {badge.label}
+														<span>{badge.icon}</span>
+														<span>{badge.label}</span>
 													</span>
 												</div>
 												{sched && (
-													<div className='text-[11px] font-semibold text-gray-600'>
-														Alokasi Jadwal ({sched.isAhadSenin ? 'Ahad / Senin' : 'Reguler'}): <span className='font-bold text-[#0D0D0D]'>{sched.start} - {sched.end} WIB</span>
+													<div className='text-[11px] font-semibold text-[#18181B]/75'>
+														Jadwal ({sched.isAhadSenin ? 'Ahad / Senin' : 'Reguler'}): <span className='font-black text-[#18181B]'>{sched.start} - {sched.end} WIB</span>
 													</div>
 												)}
 											</div>
 										);
 									})()}
 
-									{/* Notifikasi Presensi Siswa Belum Diisi / Info Tugas Luar / Kegiatan Sekolah */}
+									{/* Notifikasi Presensi / Dispensasi */}
 									{formData.is_kegiatan_sekolah ? (
-										<div className='bg-purple-50 border-[2px] border-purple-500 p-2.5 text-xs text-purple-950 flex items-center gap-2'>
-											<span className='text-base'>🎪</span>
-											<span className='font-bold leading-tight'>
-												Dispensasi Presensi Siswa: Anda sedang mengikuti / mendampingi agenda Kegiatan Sekolah (Hari Santri, Event, Upacara, dll). Presensi mata pelajaran dibebaskan.
+										<div className='bg-[#EDEAE2] border-2 border-[#18181B] rounded-xl p-3 text-xs text-[#18181B] flex items-center gap-2.5'>
+											<Flag className='w-4 h-4 shrink-0' strokeWidth={2.5} />
+											<span className='font-bold leading-snug'>
+												Dispensasi Presensi Siswa: Anda sedang mendampingi agenda Kegiatan Sekolah. Presensi mata pelajaran dibebaskan.
 											</span>
 										</div>
 									) : formData.is_tugas_luar ? (
-										<div className='bg-blue-50 border-[2px] border-blue-500 p-2.5 text-xs text-blue-950 flex items-center gap-2'>
-											<span className='text-base'>✈️</span>
-											<span className='font-bold leading-tight'>
-												Dispensasi Presensi Siswa: Anda sedang bertugas di luar sekolah. Presensi kehadiran siswa di kelas tidak wajib diisi.
+										<div className='bg-[#6C91BF]/20 border-2 border-[#18181B] rounded-xl p-3 text-xs text-[#18181B] flex items-center gap-2.5'>
+											<Briefcase className='w-4 h-4 shrink-0' strokeWidth={2.5} />
+											<span className='font-bold leading-snug'>
+												Dispensasi Presensi Siswa: Anda sedang bertugas di luar sekolah. Presensi kehadiran siswa tidak wajib diisi.
 											</span>
 										</div>
 									) : !isEditing && !checkingAbsensi && !matchedAbsensi && formData.kelas && formData.mapel && (
-										<div className='bg-amber-50 border-[2px] border-[#F5C518] p-2.5 text-xs text-amber-950 flex flex-col sm:flex-row sm:items-center justify-between gap-2'>
+										<div className='bg-[#FBF5E6] border-2 border-[#18181B] rounded-xl p-3 text-xs text-[#18181B] flex flex-col sm:flex-row sm:items-center justify-between gap-2.5'>
 											<div className='flex items-center gap-2'>
-												<span className='text-base'>💡</span>
-												<span>Presensi siswa untuk kelas & mapel ini belum tersimpan hari ini.</span>
+												<Lightbulb className='w-4 h-4 shrink-0' strokeWidth={2.5} />
+												<span className='font-bold'>Presensi siswa untuk kelas &amp; mapel ini belum tersimpan hari ini.</span>
 											</div>
 											<button
 												type='button'
@@ -2167,8 +2409,9 @@ export default function JurnalPage() {
 													const url = `/absensi?kelas=${encodeURIComponent(formData.kelas || '')}&mapel=${encodeURIComponent(formData.mapel || '')}&jam_ke=${encodeURIComponent(formData.jam_ke || '')}&tanggal=${encodeURIComponent(formData.tanggal || '')}`;
 													window.open(url, '_blank');
 												}}
-												className='bg-[#0D0D0D] text-white px-3 py-1 font-black text-[11px] uppercase tracking-wider border-[2px] border-[#0D0D0D] hover:bg-[#F5C518] hover:text-[#0D0D0D] transition-colors shrink-0 text-center cursor-pointer'>
-												Buka Presensi Siswa ↗
+												className='bg-[#18181B] hover:bg-[#F2CC8F] text-white hover:text-[#18181B] px-3 py-2 min-h-[38px] rounded-xl font-black text-[11px] uppercase tracking-wider border-2 border-[#18181B] transition-colors shrink-0 inline-flex items-center justify-center gap-1 cursor-pointer'>
+												<span>Buka Presensi Siswa</span>
+												<ArrowUpRight className='w-3.5 h-3.5' strokeWidth={2.5} />
 											</button>
 										</div>
 									)}
@@ -2176,28 +2419,33 @@ export default function JurnalPage() {
 
 								{/* Materi */}
 								<div>
-									<label className='block text-sm font-black text-[#0D0D0D] uppercase tracking-widest mb-2'>Materi Pembelajaran</label>
+									<label className='block text-xs font-black text-[#18181B] uppercase tracking-wider mb-1.5'>
+										Materi Pembelajaran
+									</label>
 									<textarea
 										rows='2'
 										required
 										placeholder='Apa materi yang diajarkan?'
 										value={formData.materi}
 										onChange={(e) => setFormData({ ...formData, materi: e.target.value })}
-										className='neo-input w-full px-4 py-3 bg-white border-[3px] border-[#0D0D0D] text-[#0D0D0D] font-bold shadow-[4px_4px_0px_0px_#0D0D0D] focus:shadow-[6px_6px_0px_0px_#0D0D0D] focus:bg-[#F5C518] outline-none rounded-none resize-none'></textarea>
+										className='neo-input w-full px-3.5 py-2.5 bg-white text-base sm:text-sm font-bold resize-none'
+									/>
 								</div>
 
 								{/* Metode Pembelajaran */}
 								<div>
-									<div className='flex items-center justify-between mb-2'>
-										<label className='block text-sm font-black text-[#0D0D0D] uppercase tracking-widest'>
-											🎯 Metode Pembelajaran
+									<div className='flex flex-wrap items-center justify-between gap-1 mb-2'>
+										<label className='text-xs font-black text-[#18181B] uppercase tracking-wider inline-flex items-center gap-1.5'>
+											<Target className='w-3.5 h-3.5' strokeWidth={2.5} />
+											<span>Metode Pembelajaran</span>
 										</label>
-										<span className='text-[10px] text-gray-500 font-bold'>
-											(Klik chip untuk memilih satu / kombinasi)
+										<span className='text-[10px] text-[#18181B]/65 font-bold'>
+											Klik chip untuk memilih satu / kombinasi
 										</span>
 									</div>
 									<div className='flex flex-wrap gap-2 mb-2.5'>
 										{METODE_OPTIONS.map((m) => {
+											const MetodeIcon = m.icon;
 											const selectedList = (formData.metode || '')
 												.split(',')
 												.map((s) => s.trim())
@@ -2208,66 +2456,70 @@ export default function JurnalPage() {
 													key={m.name}
 													type='button'
 													onClick={() => handleToggleMetode(m.name)}
-													className={`px-3 py-1.5 border-[2px] border-[#0D0D0D] text-xs font-black uppercase transition-all cursor-pointer flex items-center gap-1.5 ${
+													className={`px-3 py-1.5 min-h-[36px] border-2 border-[#18181B] rounded-xl text-xs font-black transition-all cursor-pointer inline-flex items-center gap-1.5 ${
 														isSelected
-															? 'bg-[#F5C518] text-[#0D0D0D] shadow-[2px_2px_0px_0px_#0D0D0D] -translate-y-0.5'
-															: 'bg-white text-gray-700 hover:bg-yellow-100 shadow-[1px_1px_0px_0px_#0D0D0D]'
+															? 'bg-[#F2CC8F] text-[#18181B] shadow-[2px_2px_0px_0px_#18181B] -translate-y-0.5'
+															: 'bg-white text-[#18181B]/80 hover:bg-[#FBF5E6]'
 													}`}>
-													<span>{m.icon}</span>
+													<MetodeIcon className='w-3.5 h-3.5' strokeWidth={2.5} />
 													<span>{m.name}</span>
-													{isSelected && <span className='text-xs font-black'>✓</span>}
+													{isSelected && <Check className='w-3.5 h-3.5' strokeWidth={3} />}
 												</button>
 											);
 										})}
 									</div>
 									<input
 										type='text'
+										required
 										value={formData.metode || ''}
 										onChange={(e) => setFormData({ ...formData, metode: e.target.value })}
 										placeholder='Pilih chip di atas atau ketik metode kustom...'
-										className='neo-input w-full px-4 py-2.5 bg-white border-[3px] border-[#0D0D0D] text-[#0D0D0D] font-bold shadow-[4px_4px_0px_0px_#0D0D0D] focus:shadow-[6px_6px_0px_0px_#0D0D0D] focus:bg-[#F5C518] outline-none rounded-none text-xs sm:text-sm'
+										className='neo-input w-full !h-11 !py-2 bg-white text-base sm:text-sm font-bold'
 									/>
 								</div>
 
 								{/* Detail Kegiatan */}
-								<div className='space-y-4'>
+								<div className='space-y-3.5'>
 									<div>
-										<label className='block text-sm font-black text-[#0D0D0D] uppercase tracking-widest mb-2'>Kegiatan Pembelajaran</label>
+										<label className='block text-xs font-black text-[#18181B] uppercase tracking-wider mb-1.5'>Kegiatan Pembelajaran</label>
 										<textarea
 											rows='3'
 											placeholder='Deskripsi singkat aktivitas siswa...'
 											value={formData.kegiatan}
 											onChange={(e) => setFormData({ ...formData, kegiatan: e.target.value })}
-											className='neo-input w-full px-4 py-3 bg-white border-[3px] border-[#0D0D0D] text-[#0D0D0D] font-bold shadow-[4px_4px_0px_0px_#0D0D0D] focus:shadow-[6px_6px_0px_0px_#0D0D0D] focus:bg-[#F5C518] outline-none rounded-none resize-none'></textarea>
+											className='neo-input w-full px-3.5 py-2.5 bg-white text-base sm:text-sm font-bold resize-none'
+										/>
 									</div>
 
-									<div className='grid grid-cols-1 md:grid-cols-2 gap-4'>
+									<div className='grid grid-cols-1 md:grid-cols-2 gap-3.5'>
 										<div>
-											<label className='block text-sm font-black text-[#0D0D0D] uppercase tracking-widest mb-2'>Hambatan / Masalah</label>
+											<label className='block text-xs font-black text-[#18181B] uppercase tracking-wider mb-1.5'>Hambatan / Masalah</label>
 											<textarea
 												rows='2'
 												placeholder='Kendala yang dihadapi...'
 												value={formData.hambatan}
 												onChange={(e) => setFormData({ ...formData, hambatan: e.target.value })}
-												className='neo-input w-full px-4 py-3 bg-white border-[3px] border-[#0D0D0D] text-[#0D0D0D] font-bold shadow-[4px_4px_0px_0px_#0D0D0D] focus:shadow-[6px_6px_0px_0px_#0D0D0D] focus:bg-[#F5C518] outline-none rounded-none resize-none'></textarea>
+												className='neo-input w-full px-3.5 py-2.5 bg-white text-base sm:text-sm font-bold resize-none'
+											/>
 										</div>
 										<div>
-											<label className='block text-sm font-black text-[#0D0D0D] uppercase tracking-widest mb-2'>Solusi / Tindak Lanjut</label>
+											<label className='block text-xs font-black text-[#18181B] uppercase tracking-wider mb-1.5'>Solusi / Tindak Lanjut</label>
 											<textarea
 												rows='2'
 												placeholder='Solusi yang dilakukan...'
 												value={formData.solusi}
 												onChange={(e) => setFormData({ ...formData, solusi: e.target.value })}
-												className='neo-input w-full px-4 py-3 bg-white border-[3px] border-[#0D0D0D] text-[#0D0D0D] font-bold shadow-[4px_4px_0px_0px_#0D0D0D] focus:shadow-[6px_6px_0px_0px_#0D0D0D] focus:bg-[#F5C518] outline-none rounded-none resize-none'></textarea>
+												className='neo-input w-full px-3.5 py-2.5 bg-white text-base sm:text-sm font-bold resize-none'
+											/>
 										</div>
 									</div>
 								</div>
 
 								{/* Status Checkbox */}
-								<div className='bg-white p-4 border-[3px] border-[#0D0D0D] shadow-[4px_4px_0px_0px_#0D0D0D] flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4'>
+								<div className='bg-white p-4 border-2 border-[#18181B] rounded-2xl shadow-[3px_3px_0px_0px_#18181B] flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3'>
 									<div>
-										<p className='font-black text-[#0D0D0D] uppercase tracking-widest'>Status Pembelajaran</p>
-										<p className='text-xs text-[#0D0D0D] font-bold mt-1'>Apakah tujuan pembelajaran tercapai?</p>
+										<p className='font-black text-xs sm:text-sm text-[#18181B] uppercase tracking-wider'>Status Pembelajaran</p>
+										<p className='text-xs text-[#18181B]/70 font-medium mt-0.5'>Apakah tujuan pembelajaran tercapai?</p>
 									</div>
 									<label className='relative inline-flex items-center cursor-pointer'>
 										<input
@@ -2276,8 +2528,10 @@ export default function JurnalPage() {
 											onChange={(e) => setFormData({ ...formData, tuntas: e.target.checked })}
 											className='sr-only peer'
 										/>
-										<div className="w-16 h-8 bg-white border-[3px] border-[#0D0D0D] shadow-[2px_2px_0px_0px_#0D0D0D] peer-focus:outline-none rounded-none peer peer-checked:after:translate-x-[26px] peer-checked:after:border-[#0D0D0D] after:content-[''] after:absolute after:top-[4px] after:left-[4px] after:bg-[#0D0D0D] after:border-[#0D0D0D] after:border after:rounded-none after:h-6 after:w-6 after:transition-all peer-checked:bg-[#00A693] peer-checked:after:bg-white"></div>
-										<span className='ml-4 text-sm font-black text-[#0D0D0D] uppercase tracking-widest min-w-[120px]'>{formData.tuntas ? 'TUNTAS' : 'BELUM TUNTAS'}</span>
+										<div className="w-14 h-8 bg-[#EDEAE2] border-2 border-[#18181B] rounded-full shadow-[2px_2px_0px_0px_#18181B] peer-focus:outline-none peer peer-checked:after:translate-x-[24px] after:content-[''] after:absolute after:top-[5px] after:left-[5px] after:bg-[#18181B] after:border after:border-[#18181B] after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-[#52B788] peer-checked:after:bg-white"></div>
+										<span className='ml-3 text-xs sm:text-sm font-black text-[#18181B] uppercase tracking-wider min-w-[105px]'>
+											{formData.tuntas ? 'Tuntas' : 'Belum Tuntas'}
+										</span>
 									</label>
 								</div>
 
@@ -2289,55 +2543,57 @@ export default function JurnalPage() {
 										geofenceSettings.exempted_teachers.some((id) => String(id) === String(userId))
 									);
 
+									const GeoIcon = formData.is_kegiatan_sekolah
+										? Flag
+										: formData.is_tugas_luar
+										? Briefcase
+										: isCurrentTeacherExempted
+										? ShieldCheck
+										: !userLocationStatus?.checked
+										? MapPin
+										: userLocationStatus?.isInside
+										? CheckCircle2
+										: ShieldAlert;
+
+									const geoCardClass = formData.is_kegiatan_sekolah
+										? 'bg-[#EDEAE2]'
+										: formData.is_tugas_luar
+										? 'bg-[#6C91BF]/20'
+										: isCurrentTeacherExempted
+										? 'bg-[#EAF7F0]'
+										: !userLocationStatus?.checked
+										? 'bg-[#FBF5E6]'
+										: userLocationStatus?.isInside
+										? 'bg-[#EAF7F0]'
+										: 'bg-[#FBEAE4]';
+
 									return (
-										<div className={`p-4 border-[3px] border-[#0D0D0D] shadow-[4px_4px_0px_0px_#0D0D0D] flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 ${
-											formData.is_kegiatan_sekolah
-												? 'bg-purple-100 text-purple-950 border-purple-600'
-												: formData.is_tugas_luar
-												? 'bg-blue-100 text-blue-950 border-blue-600'
-												: isCurrentTeacherExempted
-												? 'bg-teal-50 text-teal-950 border-teal-600'
-												: !userLocationStatus?.checked
-												? 'bg-yellow-100 text-[#0D0D0D]'
-												: userLocationStatus?.isInside
-												? 'bg-emerald-100 text-emerald-950'
-												: 'bg-rose-100 text-rose-950'
-										}`}>
-											<div className='flex items-center gap-3'>
-												<span className='text-2xl'>
-													{formData.is_kegiatan_sekolah
-														? '🎪'
-														: formData.is_tugas_luar
-														? '✈️'
-														: isCurrentTeacherExempted
-														? '🛡️'
-														: !userLocationStatus?.checked
-														? '📍'
-														: userLocationStatus?.isInside
-														? '✅'
-														: '🚫'}
-												</span>
+										<div className={`p-3.5 sm:p-4 border-2 border-[#18181B] rounded-2xl shadow-[3px_3px_0px_0px_#18181B] flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-[#18181B] ${geoCardClass}`}>
+											<div className='flex items-start sm:items-center gap-3'>
+												<div className='w-10 h-10 rounded-xl bg-white border-2 border-[#18181B] flex items-center justify-center shrink-0'>
+													<GeoIcon className='w-5 h-5 text-[#18181B]' strokeWidth={2.5} />
+												</div>
 												<div>
 													<p className='text-xs font-black uppercase tracking-wider'>
 														{formData.is_kegiatan_sekolah
-															? 'Mode Kegiatan Sekolah: Batasan Radius Sekolah Dibebaskan'
+															? 'Mode Kegiatan Sekolah: Radius Dibebaskan'
 															: formData.is_tugas_luar
-															? 'Mode Tugas Luar: Batasan Radius Sekolah Dibebaskan'
+															? 'Mode Tugas Luar: Radius Dibebaskan'
 															: isCurrentTeacherExempted
-															? 'Dispensasi GPS Aktif: Batasan Radius Sekolah Dibebaskan'
+															? 'Dispensasi GPS Aktif'
 															: !userLocationStatus?.checked
 															? `Validasi Lokasi: ${geofenceSettings.nama_lokasi || 'Area Sekolah'}`
 															: userLocationStatus?.isInside
 															? `Lokasi Terverifikasi (${formatDistance(userLocationStatus.distance)})`
 															: `Di Luar Area Sekolah (${formatDistance(userLocationStatus.distance || 0)})`}
 													</p>
-													<p className='text-[11px] font-medium opacity-85'>
+													<p className='text-[11px] font-medium text-[#18181B]/75 mt-0.5'>
 														{formData.is_kegiatan_sekolah
-															? 'Anda sedang mengikuti agenda resmi kegiatan sekolah (Hari Santri / Pawai / Upacara / Event). Radius geofence dinonaktifkan.'
+															? 'Agenda resmi kegiatan sekolah aktif. Radius geofence dinonaktifkan.'
 															: formData.is_tugas_luar
-															? 'Anda sedang berdinas di luar sekolah. Koordinat posisi GPS Anda tetap dicatat untuk keperluan verifikasi laporan dinas.'
+															? 'Koordinat posisi GPS tetap dicatat untuk keperluan verifikasi laporan dinas.'
 															: isCurrentTeacherExempted
-															? 'Akun Anda memiliki izin pengecualian geofencing dari Administrator. Anda dapat menyimpan jurnal tanpa dibatasi jarak radius sekolah.'
+															? 'Akun Anda memiliki izin pengecualian geofencing dari Administrator.'
 															: !userLocationStatus?.checked
 															? `Wajib berada dalam radius ${geofenceSettings.radius}m dari sekolah. Lokasi diverifikasi saat menyimpan.`
 															: userLocationStatus?.isInside
@@ -2361,13 +2617,14 @@ export default function JurnalPage() {
 																text: isCurrentTeacherExempted
 																	? 'Sinyal GPS tidak terbaca, namun jurnal tetap dapat disimpan karena akun Anda memiliki dispensasi.'
 																	: (e.message || 'Gagal membaca GPS perangkat Anda.'),
-																confirmButtonColor: isCurrentTeacherExempted ? '#00A693' : '#E8451A',
+																confirmButtonColor: isCurrentTeacherExempted ? '#52B788' : '#E07A5F',
 															});
 														}
 													}}
 													disabled={gpsLoading}
-													className='px-3 py-1.5 bg-white border-2 border-black text-xs font-black uppercase shadow-[2px_2px_0px_0px_#0D0D0D] hover:bg-yellow-300 transition-colors shrink-0'>
-													{gpsLoading ? 'Mengecek...' : userLocationStatus?.checked ? 'Cek Ulang GPS' : isCurrentTeacherExempted ? 'Tes Sinyal GPS (Opsional)' : 'Cek Posisi GPS'}
+													className='w-full sm:w-auto px-3.5 py-2 min-h-[40px] bg-white hover:bg-[#F2CC8F] border-2 border-[#18181B] rounded-xl text-xs font-black uppercase shadow-[2px_2px_0px_0px_#18181B] transition-colors shrink-0 inline-flex items-center justify-center gap-1.5 cursor-pointer'>
+													<LocateFixed className='w-3.5 h-3.5' strokeWidth={2.5} />
+													<span>{gpsLoading ? 'Mengecek...' : userLocationStatus?.checked ? 'Cek Ulang GPS' : isCurrentTeacherExempted ? 'Tes Sinyal GPS' : 'Cek Posisi GPS'}</span>
 												</button>
 											)}
 										</div>
@@ -2375,30 +2632,33 @@ export default function JurnalPage() {
 								})()}
 							</div>
 
-							<div className='sticky bottom-0 bg-[#F5C518] px-4 sm:px-8 py-3.5 sm:py-4 border-t-[4px] border-[#0D0D0D] flex flex-col-reverse sm:flex-row justify-end items-stretch sm:items-center gap-2.5 sm:gap-4'>
+							<div className='sticky bottom-0 bg-white px-4 sm:px-6 py-3.5 border-t-2 border-[#18181B] flex flex-col-reverse sm:flex-row justify-end items-stretch sm:items-center gap-2.5'>
 								<button
 									type='button'
 									onClick={() => setIsModalOpen(false)}
-									className='neo-btn-outline w-full sm:w-auto bg-white text-[#0D0D0D] px-6 py-3 font-black shadow-[4px_4px_0px_0px_#0D0D0D] border-[3px] border-[#0D0D0D] hover:-translate-y-1 hover:-translate-x-1 hover:shadow-[6px_6px_0px_0px_#0D0D0D] active:translate-y-1 active:translate-x-1 active:shadow-none transition-all rounded-none uppercase tracking-widest text-xs sm:text-sm text-center'>
-									BATAL
+									className='w-full sm:w-auto px-5 py-2.5 min-h-[44px] bg-[#F6F4EF] hover:bg-[#EDEAE2] text-[#18181B] font-black border-2 border-[#18181B] rounded-xl shadow-[2px_2px_0px_0px_#18181B] transition-all uppercase tracking-wider text-xs sm:text-sm text-center cursor-pointer'>
+									Batal
 								</button>
 								<button
 									type='submit'
 									disabled={saving}
-									className={`neo-btn-primary w-full sm:w-auto px-6 sm:px-8 py-3.5 font-black shadow-[4px_4px_0px_0px_#0D0D0D] border-[3px] border-[#0D0D0D] hover:-translate-y-1 hover:-translate-x-1 hover:shadow-[6px_6px_0px_0px_#0D0D0D] active:translate-y-1 active:translate-x-1 active:shadow-none transition-all rounded-none uppercase tracking-wider disabled:opacity-50 disabled:cursor-not-allowed text-xs sm:text-sm flex items-center justify-center gap-2 ${
+									className={`w-full sm:w-auto px-6 py-2.5 min-h-[44px] font-black border-2 border-[#18181B] rounded-xl shadow-[3px_3px_0px_0px_#18181B] hover:-translate-x-[1px] hover:-translate-y-[1px] hover:shadow-[4px_4px_0px_0px_#18181B] active:translate-x-[1px] active:translate-y-[1px] active:shadow-none transition-all uppercase tracking-wider disabled:opacity-50 disabled:cursor-not-allowed text-xs sm:text-sm flex items-center justify-center gap-2 cursor-pointer ${
 										currentJamConflict
-											? 'bg-[#00E599] text-[#0D0D0D] hover:bg-[#00c784]'
-											: 'bg-[#0D0D0D] text-white hover:bg-[#E8451A]'
+											? 'bg-[#F2CC8F] text-[#18181B] hover:bg-[#e7bd79]'
+											: 'bg-[#52B788] text-[#18181B] hover:bg-[#419e73]'
 									}`}>
 									{saving ? (
-										'MENYIMPAN...'
+										<span>Menyimpan...</span>
 									) : currentJamConflict ? (
 										<>
-											<span className='text-base'>💾</span>
-											<span>SIMPAN ANTREAN &amp; LAPOR WA</span>
+											<Save className='w-4 h-4' strokeWidth={2.5} />
+											<span>Simpan Antrean &amp; Lapor WA</span>
 										</>
 									) : (
-										'SIMPAN JURNAL'
+										<>
+											<Save className='w-4 h-4' strokeWidth={2.5} />
+											<span>Simpan Jurnal</span>
+										</>
 									)}
 								</button>
 							</div>
@@ -2406,6 +2666,17 @@ export default function JurnalPage() {
 					</div>
 				</div>
 			)}
+
+			<ModalPilihJadwal
+				isOpen={isJadwalPopupOpen}
+				onClose={() => setIsJadwalPopupOpen(false)}
+				onSelectJadwal={handleSelectJadwal}
+				mode='jurnal'
+				todayDateStr={todayStr}
+				jadwalHariIni={jadwalHariIni}
+				allJadwal={allMergedJadwal}
+				existingRecords={journals}
+			/>
 		</div>
 	);
 }

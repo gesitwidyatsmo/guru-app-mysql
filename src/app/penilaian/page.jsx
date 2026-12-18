@@ -4,6 +4,26 @@ import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import Swal from 'sweetalert2';
+import {
+	ArrowLeft,
+	ArrowUpRight,
+	Calculator,
+	CheckCircle2,
+	ChevronDown,
+	Eraser,
+	Globe,
+	GraduationCap,
+	Info,
+	Lightbulb,
+	Lock,
+	Plus,
+	Save,
+	Search,
+	Sparkles,
+	Target,
+	Trash2,
+	X,
+} from 'lucide-react';
 import Loader from '../components/loading';
 import { createClient } from '@/utils/supabase/client';
 import { useAcademic } from '@/context/AcademicContext';
@@ -34,7 +54,7 @@ import {
 
 export default function PenilaianPage() {
 	const router = useRouter();
-	const { tahunAjar, semester, tahunAjarAktif, semesterAktif, buildPeriodeQuery, isViewingActive } = useAcademic();
+	const { tahunAjar, semester, tahunAjarAktif, semesterAktif, buildPeriodeQuery, isViewingActive, isLoading: isAcademicLoading } = useAcademic();
 
 	// State Data Master
 	const [kelasList, setKelasList] = useState([]);
@@ -73,6 +93,7 @@ export default function PenilaianPage() {
 
 	// --- 1. Fetch Data Awal (Kelas, Mapel, Siswa, User) secara paralel ---
 	useEffect(() => {
+		if (isAcademicLoading || !tahunAjar || !semester) return;
 		const fetchAll = async () => {
 			try {
 				const supabase = createClient();
@@ -91,10 +112,10 @@ export default function PenilaianPage() {
 				setSiswaList(dataSiswa || []);
 
 				if (dataKelas && dataKelas.length > 0) {
-					setSelectedKelas(dataKelas[0].kelas || dataKelas[0].nama_kelas);
+					setSelectedKelas((prev) => prev || (dataKelas[0].kelas || dataKelas[0].nama_kelas));
 				}
 				if (dataMapel && dataMapel.length > 0) {
-					setSelectedMapel(dataMapel[0].mapel || dataMapel[0].nama_mapel);
+					setSelectedMapel((prev) => prev || (dataMapel[0].mapel || dataMapel[0].nama_mapel));
 				}
 			} catch (err) {
 				console.error(err);
@@ -103,7 +124,7 @@ export default function PenilaianPage() {
 			}
 		};
 		fetchAll();
-	}, []);
+	}, [isAcademicLoading, tahunAjar, semester, buildPeriodeQuery]);
 
 	const siswaKelasIni = useMemo(
 		() => siswaList.filter((s) => s.kelas === selectedKelas),
@@ -112,7 +133,7 @@ export default function PenilaianPage() {
 
 	// --- 1b. Fetch Master KKTP & Status Kunci E-Rapor untuk periode aktif ---
 	useEffect(() => {
-		if (!tahunAjar || !semester) return;
+		if (isAcademicLoading || !tahunAjar || !semester) return;
 		let cancelled = false;
 		const fetchMeta = async () => {
 			try {
@@ -139,7 +160,7 @@ export default function PenilaianPage() {
 		return () => {
 			cancelled = true;
 		};
-	}, [tahunAjar, semester]);
+	}, [isAcademicLoading, tahunAjar, semester]);
 
 	const kktpMap = useMemo(() => buildKktpLookup(kktpList), [kktpList]);
 	const activeKkm = useMemo(
@@ -173,7 +194,7 @@ export default function PenilaianPage() {
 
 	// --- 2a. Reset ke mode "Tugas Baru" hanya saat Filter Kelas/Mapel/Periode Berubah ---
 	useEffect(() => {
-		if (!selectedKelas || !selectedMapel) return;
+		if (isAcademicLoading || !selectedKelas || !selectedMapel) return;
 
 		setSelectedTugasId('');
 		setJudul('');
@@ -188,11 +209,11 @@ export default function PenilaianPage() {
 		setInitialSiswaIds([]);
 		setTanggal(getTodayDateString());
 		setSearchSiswa('');
-	}, [selectedKelas, selectedMapel, tahunAjar, semester]);
+	}, [isAcademicLoading, selectedKelas, selectedMapel, tahunAjar, semester]);
 
 	// --- 2b. Fetch Daftar Tugas saat Filter atau Data Berubah ---
 	useEffect(() => {
-		if (!selectedKelas || !selectedMapel) return;
+		if (isAcademicLoading || !selectedKelas || !selectedMapel || !tahunAjar || !semester) return;
 		let cancelled = false;
 
 		const fetchTugas = async () => {
@@ -232,7 +253,7 @@ export default function PenilaianPage() {
 			cancelled = true;
 			window.removeEventListener('focus', handleFocus);
 		};
-	}, [selectedKelas, selectedMapel, tahunAjar, semester, refreshTrigger, siswaList.length, kktpMap, userRole, currentUserId]);
+	}, [isAcademicLoading, selectedKelas, selectedMapel, tahunAjar, semester, refreshTrigger, siswaList.length, kktpMap, userRole, currentUserId]);
 
 	// --- 3. Load Nilai Detail saat Tugas Dipilih ---
 	useEffect(() => {
@@ -309,13 +330,13 @@ export default function PenilaianPage() {
 	};
 
 	const getNilaiColor = (nilaiValue) => {
-		if (!isValidScore(nilaiValue)) return 'bg-[#E8E8E8] text-[#0D0D0D]';
+		if (!isValidScore(nilaiValue)) return 'bg-[#EDEAE2] text-[#18181B]';
 		const n = Number(nilaiValue);
-		if (n >= 90) return 'bg-[#00A693] text-white';
-		if (n >= 80) return 'bg-[#2F80ED] text-white';
-		if (n >= 70) return 'bg-[#F5C518] text-[#0D0D0D]';
-		if (n >= 60) return 'bg-[#E8451A] text-white';
-		return 'bg-[#0D0D0D] text-white';
+		if (n >= 90) return 'bg-[#52B788] text-[#18181B]';
+		if (n >= 80) return 'bg-[#6C91BF] text-[#18181B]';
+		if (n >= 70) return 'bg-[#F2CC8F] text-[#18181B]';
+		if (n >= 60) return 'bg-[#E07A5F] text-[#18181B]';
+		return 'bg-[#18181B] text-white';
 	};
 
 	const getPredikat = (nilaiValue) => {
@@ -925,236 +946,284 @@ export default function PenilaianPage() {
 	}
 
 	return (
-		<div className='min-h-screen bg-[var(--background)] pb-40 md:pb-28'>
-			{/* Header Gradient */}
-			<div className='bg-[#F5C518] border-b-4 border-[#0D0D0D] pb-12 pt-8 px-4 sm:px-8 shadow-[0px_4px_0px_0px_rgba(0,0,0,0.05)]'>
-				<div className='max-w-6xl mx-auto'>
-					<div className='flex flex-wrap items-center justify-between gap-3 mb-6'>
-						<div className='flex items-center gap-3 sm:gap-4 min-w-0'>
+		<div className='min-h-[100dvh] bg-[var(--background)] theme-calm-nordic pb-40 md:pb-28 font-sans'>
+			{/* --- Header & Filters --- */}
+			<header className='bg-white border-b-[3px] border-[#18181B]'>
+				<div className='max-w-6xl mx-auto px-4 py-4 sm:py-5 flex flex-col gap-4'>
+					<div className='flex flex-wrap items-center justify-between gap-3'>
+						<div className='flex items-center gap-3 min-w-0'>
 							<button
+								type='button'
 								onClick={() => router.back()}
-								className='neo-btn-outline bg-white flex items-center justify-center p-2 rounded-xl text-[#0D0D0D] shrink-0'>
-								<svg
-									className='w-6 h-6'
-									fill='none'
-									stroke='currentColor'
-									viewBox='0 0 24 24'
-									strokeWidth={3}>
-									<path
-										strokeLinecap='round'
-										strokeLinejoin='round'
-										d='M15 19l-7-7 7-7'
-									/>
-								</svg>
+								aria-label='Kembali'
+								className='w-11 h-11 bg-[#F6F4EF] hover:bg-[#F2CC8F] border-2 border-[#18181B] rounded-xl shadow-[3px_3px_0px_0px_#18181B] hover:-translate-x-[1px] hover:-translate-y-[1px] hover:shadow-[4px_4px_0px_0px_#18181B] active:translate-x-[1px] active:translate-y-[1px] active:shadow-none transition-all flex items-center justify-center shrink-0 cursor-pointer text-[#18181B]'>
+								<ArrowLeft className='w-5 h-5' strokeWidth={2.5} />
 							</button>
-							<h1 className='text-2xl sm:text-3xl font-black text-[#0D0D0D] uppercase tracking-tight truncate'>Input Penilaian</h1>
+							<div className='min-w-0'>
+								<div className='flex flex-wrap items-center gap-2'>
+									<h1 className='text-lg sm:text-2xl font-black text-[#18181B] tracking-tight'>
+										Input Penilaian
+									</h1>
+									<AcademicPeriodChip align='left' />
+								</div>
+								<p className='text-xs font-bold text-[#18181B]/70 mt-0.5'>
+									Kelola nilai tugas formatif, sumatif, dan ketuntasan siswa
+								</p>
+							</div>
 						</div>
-						<div className='shrink-0 ml-auto sm:ml-0'>
-							<AcademicPeriodChip align='right' />
-						</div>
+
+						{userRole !== 'Kepala Sekolah' && (
+							<button
+								type='button'
+								onClick={() => setSelectedTugasId('')}
+								className={`w-full sm:w-auto inline-flex items-center justify-center gap-2 px-4 py-2.5 min-h-[44px] border-2 border-[#18181B] rounded-xl shadow-[3px_3px_0px_0px_#18181B] transition-all text-xs sm:text-sm font-black uppercase cursor-pointer shrink-0 ${
+									!selectedTugasId
+										? 'bg-[#52B788] text-[#18181B]'
+										: 'bg-[#F2CC8F] hover:bg-[#52B788] text-[#18181B] hover:-translate-x-[1px] hover:-translate-y-[1px] hover:shadow-[4px_4px_0px_0px_#18181B]'
+								}`}>
+								<Plus className='w-4 h-4' strokeWidth={2.75} />
+								<span>Penilaian Baru</span>
+							</button>
+						)}
 					</div>
 
-					{/* Filter Section */}
-					<div className='grid grid-cols-1 sm:grid-cols-2 gap-4'>
-						<div className='neo-card bg-white p-4'>
-							<label className='font-bold text-[#0D0D0D] text-sm mb-2 block uppercase tracking-tight'>Kelas</label>
+					{/* Filter Kelas & Mapel */}
+					<div className='grid grid-cols-2 gap-3 bg-[#F6F4EF] border-2 border-[#18181B] rounded-2xl p-3 sm:p-3.5 shadow-[3px_3px_0px_0px_#18181B]'>
+						<div>
+							<label className='block text-[10px] font-black uppercase tracking-wider text-[#18181B]/75 mb-1'>
+								Kelas
+							</label>
 							<div className='relative'>
 								<select
 									value={selectedKelas}
 									onChange={(e) => setSelectedKelas(e.target.value)}
-									className='neo-input appearance-none bg-white pr-10 cursor-pointer w-full'>
+									className='neo-input !h-11 !py-2 !pr-9 appearance-none bg-white text-base sm:text-sm font-bold cursor-pointer w-full'>
 									{kelasList.map((k) => (
-										<option
-											key={k.id}
-											value={k.kelas || k.nama_kelas}>
+										<option key={k.id} value={k.kelas || k.nama_kelas}>
 											{k.kelas || k.nama_kelas}
 										</option>
 									))}
 								</select>
-								<div className='absolute inset-y-0 right-4 flex items-center pointer-events-none font-bold text-[#0D0D0D]'>▼</div>
+								<ChevronDown className='w-4 h-4 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none text-[#18181B]' strokeWidth={2.5} />
 							</div>
 						</div>
-						<div className='neo-card bg-white p-4'>
-							<label className='font-bold text-[#0D0D0D] text-sm mb-2 block uppercase tracking-tight'>Mata Pelajaran</label>
+
+						<div>
+							<label className='block text-[10px] font-black uppercase tracking-wider text-[#18181B]/75 mb-1'>
+								Mata Pelajaran
+							</label>
 							<div className='relative'>
 								<select
 									value={selectedMapel}
 									onChange={(e) => setSelectedMapel(e.target.value)}
-									className='neo-input appearance-none bg-white pr-10 cursor-pointer w-full'>
+									className='neo-input !h-11 !py-2 !pr-9 appearance-none bg-white text-base sm:text-sm font-bold cursor-pointer w-full'>
 									{mapelList.map((m) => (
-										<option
-											key={m.id}
-											value={m.mapel || m.nama_mapel}>
+										<option key={m.id} value={m.mapel || m.nama_mapel}>
 											{m.mapel || m.nama_mapel}
 										</option>
 									))}
 								</select>
-								<div className='absolute inset-y-0 right-4 flex items-center pointer-events-none font-bold text-[#0D0D0D]'>▼</div>
+								<ChevronDown className='w-4 h-4 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none text-[#18181B]' strokeWidth={2.5} />
 							</div>
 						</div>
 					</div>
 				</div>
-			</div>
+			</header>
 
 			<ArchiveBanner />
-			{selectedClassLock.isLocked && (
-				<div className='max-w-6xl mx-auto px-4 sm:px-8 mt-6 relative z-10'>
-					<div className='bg-[#F5C518] text-[#0D0D0D] p-4 border-[4px] border-[#0D0D0D] shadow-[6px_6px_0px_0px_#0D0D0D] flex flex-col sm:flex-row sm:items-center justify-between gap-3'>
-						<div className='flex items-center gap-3'>
-							<span className='text-2xl'>🔒</span>
-							<div>
-								<div className='font-black text-sm uppercase tracking-wider'>
-									Perhatian: E-Rapor Kelas {selectedKelas} Terkunci ({selectedClassLock.lockedByName})
-								</div>
-								<div className='text-xs font-bold'>
-									Nilai rapor pada periode ini sudah dikunci. Perubahan nilai mentah di halaman ini tidak otomatis menimpa nilai E-Rapor yang terkunci.
-								</div>
+
+			<div className='max-w-6xl mx-auto px-4 pt-5 space-y-5'>
+				{/* Banner Kunci E-Rapor */}
+				{selectedClassLock.isLocked && (
+					<div className='bg-[#FBF5E6] text-[#18181B] p-4 border-2 border-[#18181B] rounded-2xl shadow-[3px_3px_0px_0px_#18181B] flex items-start sm:items-center gap-3'>
+						<div className='w-10 h-10 rounded-xl bg-[#F2CC8F] border-2 border-[#18181B] flex items-center justify-center shrink-0'>
+							<Lock className='w-5 h-5 text-[#18181B]' strokeWidth={2.5} />
+						</div>
+						<div>
+							<div className='font-black text-xs sm:text-sm uppercase tracking-wider'>
+								E-Rapor Kelas {selectedKelas} Terkunci ({selectedClassLock.lockedByName})
+							</div>
+							<div className='text-xs font-medium text-[#18181B]/80 mt-0.5'>
+								Nilai rapor pada periode ini sudah dikunci. Perubahan nilai mentah di halaman ini tidak otomatis menimpa nilai E-Rapor yang terkunci.
 							</div>
 						</div>
 					</div>
-				</div>
-			)}
-			{userRole === 'Kepala Sekolah' && (
-				<div className='max-w-6xl mx-auto px-4 sm:px-8 mt-6 relative z-10'>
-					<div className='bg-[#6366F1] text-white p-4 border-[4px] border-[#0D0D0D] shadow-[6px_6px_0px_0px_#0D0D0D] flex flex-col sm:flex-row sm:items-center justify-between gap-3'>
+				)}
+
+				{/* Banner Supervisi Kepsek */}
+				{userRole === 'Kepala Sekolah' && (
+					<div className='bg-[#6C91BF] text-[#18181B] p-4 border-2 border-[#18181B] rounded-2xl shadow-[3px_3px_0px_0px_#18181B] flex flex-col sm:flex-row sm:items-center justify-between gap-3'>
 						<div className='flex items-center gap-3'>
-							<span className='text-2xl'>🎓</span>
+							<div className='w-10 h-10 rounded-xl bg-white border-2 border-[#18181B] flex items-center justify-center shrink-0'>
+								<GraduationCap className='w-5 h-5 text-[#18181B]' strokeWidth={2.5} />
+							</div>
 							<div>
-								<div className='font-black text-sm uppercase tracking-wider'>Mode Supervisi Eksekutif: Nilai Siswa</div>
-								<div className='text-xs font-bold opacity-90'>Memantau rekapitulasi penilaian dan capaian hasil belajar seluruh siswa (Hanya Lihat).</div>
+								<div className='font-black text-xs sm:text-sm uppercase tracking-wider'>Mode Supervisi Eksekutif: Nilai Siswa</div>
+								<div className='text-xs font-bold text-[#18181B]/85'>Memantau rekapitulasi penilaian dan capaian hasil belajar seluruh siswa (Hanya Lihat).</div>
 							</div>
 						</div>
-						<span className='bg-white text-[#0D0D0D] px-3 py-1 text-xs font-black uppercase border-[2px] border-[#0D0D0D] w-fit'>
+						<span className='bg-white text-[#18181B] px-3 py-1 rounded-xl text-[11px] font-black uppercase border-2 border-[#18181B] w-fit shrink-0'>
 							Read Only
 						</span>
 					</div>
-				</div>
-			)}
+				)}
 
-			<div className='max-w-6xl mx-auto px-4 sm:px-8 -mt-6 relative z-10'>
-				<div className='grid grid-cols-1 lg:grid-cols-4 gap-6'>
+				<div className='grid grid-cols-1 lg:grid-cols-12 gap-5 items-start'>
 					{/* SIDEBAR: Daftar Tugas */}
-					<div className='lg:col-span-1 space-y-4'>
-						<div className='neo-card bg-white p-4 h-fit'>
-							<div className='flex items-center justify-between mb-4 border-b-2 border-[#0D0D0D] pb-2'>
-								<h2 className='font-black text-[#0D0D0D] uppercase tracking-tight text-lg'>Daftar Tugas</h2>
+					<aside className='lg:col-span-4 space-y-4 lg:sticky lg:top-5'>
+						<div className='bg-white border-2 border-[#18181B] rounded-2xl shadow-[4px_4px_0px_0px_#18181B] overflow-hidden'>
+							<div className='bg-[#EDEAE2] px-4 py-3.5 border-b-2 border-[#18181B] flex items-center justify-between gap-2'>
+								<h2 className='font-black text-[#18181B] text-sm sm:text-base uppercase tracking-tight'>
+									Daftar Tugas
+								</h2>
+								<span className='px-2.5 py-0.5 rounded-lg bg-[#F2CC8F] border border-[#18181B] text-[11px] font-black text-[#18181B]'>
+									{daftarTugas.length} Tugas
+								</span>
 							</div>
 
-							<div className='space-y-3 max-h-[540px] overflow-y-auto pr-2 custom-scrollbar'>
+							<div className='p-3 space-y-2.5 max-h-[260px] lg:max-h-[560px] overflow-y-auto bg-[#F6F4EF]'>
 								{/* Item "Tugas Baru" */}
 								{userRole !== 'Kepala Sekolah' && (
-								<div
-									onClick={() => setSelectedTugasId('')}
-									className={`p-3 rounded-xl cursor-pointer transition-all border-2 border-[#0D0D0D] ${
-										!selectedTugasId ? 'bg-[#00A693] text-white shadow-[2px_2px_0px_0px_#0D0D0D] translate-y-0' : 'bg-white text-[#0D0D0D] shadow-[3px_3px_0px_0px_#0D0D0D] hover:-translate-y-[1px] hover:-translate-x-[1px] hover:shadow-[4px_4px_0px_0px_#0D0D0D]'
-									}`}>
-									<p className='font-bold text-sm'>📝 Tugas Baru</p>
-									<p className={`text-xs mt-1 font-bold ${!selectedTugasId ? 'text-white' : 'text-gray-500'}`}>Buat penilaian baru</p>
-								</div>
+									<button
+										type='button'
+										onClick={() => setSelectedTugasId('')}
+										className={`w-full text-left p-3 rounded-xl cursor-pointer transition-all border-2 border-[#18181B] flex items-center justify-between gap-2 ${
+											!selectedTugasId
+												? 'bg-[#52B788] text-[#18181B] shadow-[3px_3px_0px_0px_#18181B] -translate-x-[1px] -translate-y-[1px]'
+												: 'bg-white text-[#18181B] shadow-[2px_2px_0px_0px_#18181B] hover:bg-[#FBF5E6]'
+										}`}>
+										<div>
+											<p className='font-black text-sm flex items-center gap-1.5'>
+												<Plus className='w-4 h-4' strokeWidth={2.75} />
+												<span>Tugas Baru</span>
+											</p>
+											<p className='text-[11px] font-bold text-[#18181B]/75 mt-0.5'>
+												Input penilaian baru untuk kelas {selectedKelas}
+											</p>
+										</div>
+										{!selectedTugasId && (
+											<span className='px-2 py-0.5 rounded-md bg-white border border-[#18181B] text-[9px] font-black uppercase'>
+												Aktif
+											</span>
+										)}
+									</button>
 								)}
 
 								{/* List Tugas Existing */}
 								{loadingTugas ? (
-									<p className='text-center text-xs text-[#0D0D0D] font-bold py-4 border-2 border-[#0D0D0D] rounded-xl bg-white'>Memuat...</p>
+									<p className='text-center text-xs text-[#18181B]/75 font-black uppercase py-6 border-2 border-[#18181B] rounded-xl bg-white'>
+										Memuat daftar tugas...
+									</p>
 								) : daftarTugas.length === 0 ? (
-									<p className='text-center text-xs text-[#0D0D0D] font-bold py-4 border-2 border-[#0D0D0D] rounded-xl bg-white'>Belum ada riwayat tugas</p>
+									<p className='text-center text-xs text-[#18181B]/70 font-bold py-6 border-2 border-dashed border-[#18181B]/30 rounded-xl bg-white/70'>
+										Belum ada riwayat tugas untuk mapel ini
+									</p>
 								) : (
-									daftarTugas.map((t) => (
-										<div
-											key={t.tugas_id}
-											onClick={() => setSelectedTugasId(t.tugas_id)}
-											className={`p-3 rounded-xl cursor-pointer transition-all border-2 border-[#0D0D0D] group ${
-												selectedTugasId === t.tugas_id ? 'bg-[#F5C518] text-[#0D0D0D] shadow-[2px_2px_0px_0px_#0D0D0D]' : 'bg-white text-[#0D0D0D] shadow-[3px_3px_0px_0px_#0D0D0D] hover:-translate-y-[1px] hover:-translate-x-[1px] hover:shadow-[4px_4px_0px_0px_#0D0D0D]'
-											}`}>
-											<div className='flex justify-between items-start gap-2 mb-1'>
-												<p className='font-bold text-sm line-clamp-1'>{t.judul}</p>
-												<span className='text-[10px] shrink-0 bg-white border-2 border-[#0D0D0D] px-1.5 py-0.5 rounded font-mono font-bold shadow-[1px_1px_0px_0px_#0D0D0D]'>
-													{new Date(t.tanggal).toLocaleDateString('id-ID', {
-														day: '2-digit',
-														month: 'short',
-													})}
-												</span>
-											</div>
-											<div className='flex flex-wrap items-center gap-1.5 mb-2'>
-												<span className='text-[10px] font-black uppercase bg-[#00A693] text-white border border-[#0D0D0D] px-1.5 py-0.5 rounded'>
-													{t.type || 'Formatif'}
-												</span>
-												{t.isOnline && (
-													<span className='text-[10px] font-black uppercase bg-[#2F80ED] text-white border border-[#0D0D0D] px-1.5 py-0.5 rounded'>
-														Online{t.pin ? ` • ${t.pin}` : ''}
+									daftarTugas.map((t) => {
+										const isActiveTask = selectedTugasId === t.tugas_id;
+										return (
+											<button
+												key={t.tugas_id}
+												type='button'
+												onClick={() => setSelectedTugasId(t.tugas_id)}
+												className={`w-full text-left p-3 rounded-xl cursor-pointer transition-all border-2 border-[#18181B] ${
+													isActiveTask
+														? 'bg-[#F2CC8F] text-[#18181B] shadow-[3px_3px_0px_0px_#18181B] -translate-x-[1px] -translate-y-[1px]'
+														: 'bg-white text-[#18181B] shadow-[2px_2px_0px_0px_#18181B] hover:bg-[#FBF5E6]'
+												}`}>
+												<div className='flex justify-between items-start gap-2 mb-1.5'>
+													<p className='font-black text-xs sm:text-sm leading-snug line-clamp-2'>
+														{t.judul}
+													</p>
+													<span className='text-[10px] shrink-0 bg-white border border-[#18181B] px-1.5 py-0.5 rounded-md font-mono font-black'>
+														{new Date(t.tanggal).toLocaleDateString('id-ID', {
+															day: '2-digit',
+															month: 'short',
+														})}
 													</span>
-												)}
-											</div>
-											<div className='flex flex-wrap justify-between items-center gap-1.5 mt-2'>
-												<span className='text-xs font-bold text-[#0D0D0D] bg-white border-2 border-[#0D0D0D] px-2 py-0.5 rounded-md shadow-[1px_1px_0px_0px_#0D0D0D]'>
-													{t.jumlahSiswaMengumpulkan}/{t.totalSiswa} Siswa
-												</span>
-												<div className='flex flex-wrap items-center gap-1'>
-													{t.belumDinilaiCount > 0 && (
-														<span
-															title={`${t.belumDinilaiCount} siswa aktif belum memiliki nilai`}
-															className='text-[10px] font-black bg-[#FEF08A] text-[#0D0D0D] border border-[#0D0D0D] px-1.5 py-0.5 rounded'>
-															{t.belumDinilaiCount} Belum
-														</span>
-													)}
-													{t.diBawahKkmCount > 0 && (
-														<span
-															title={`${t.diBawahKkmCount} siswa di bawah KKM (${t.kkm})`}
-															className='text-[10px] font-black bg-[#E8451A] text-white border border-[#0D0D0D] px-1.5 py-0.5 rounded'>
-															{t.diBawahKkmCount} &lt; KKM
-														</span>
-													)}
-													{selectedTugasId === t.tugas_id && <span className='w-3 h-3 rounded-full border-2 border-[#0D0D0D] bg-[#E8451A] animate-pulse shadow-[1px_1px_0px_0px_#0D0D0D]'></span>}
 												</div>
-											</div>
-										</div>
-									))
+
+												<div className='flex flex-wrap items-center gap-1.5 mb-2'>
+													<span className='text-[10px] font-black uppercase bg-[#52B788]/35 text-[#18181B] border border-[#18181B] px-1.5 py-0.5 rounded-md'>
+														{t.type || 'Formatif'}
+													</span>
+													{t.isOnline && (
+														<span className='text-[10px] font-black uppercase bg-[#6C91BF]/35 text-[#18181B] border border-[#18181B] px-1.5 py-0.5 rounded-md'>
+															Online{t.pin ? ` • ${t.pin}` : ''}
+														</span>
+													)}
+												</div>
+
+												<div className='flex flex-wrap justify-between items-center gap-1.5'>
+													<span className='text-[11px] font-black text-[#18181B] bg-[#F6F4EF] border border-[#18181B] px-2 py-0.5 rounded-md'>
+														{t.jumlahSiswaMengumpulkan}/{t.totalSiswa} Siswa
+													</span>
+													<div className='flex flex-wrap items-center gap-1'>
+														{t.belumDinilaiCount > 0 && (
+															<span
+																title={`${t.belumDinilaiCount} siswa aktif belum memiliki nilai`}
+																className='text-[10px] font-black bg-[#FBF5E6] text-[#18181B] border border-[#18181B] px-1.5 py-0.5 rounded-md'>
+																{t.belumDinilaiCount} Belum
+															</span>
+														)}
+														{t.diBawahKkmCount > 0 && (
+															<span
+																title={`${t.diBawahKkmCount} siswa di bawah KKM (${t.kkm})`}
+																className='text-[10px] font-black bg-[#E07A5F] text-[#18181B] border border-[#18181B] px-1.5 py-0.5 rounded-md'>
+																{t.diBawahKkmCount} &lt; KKM
+															</span>
+														)}
+													</div>
+												</div>
+											</button>
+										);
+									})
 								)}
 							</div>
 						</div>
-					</div>
+					</aside>
 
-					{/* MAIN CONTENT: Form Input / Table */}
-					<div className='lg:col-span-3 space-y-6'>
-						{/* Info Tugas Card */}
-						<div className='neo-card bg-white p-6'>
+					{/* MAIN CONTENT: Form Input & Daftar Siswa */}
+					<div className='lg:col-span-8 space-y-5'>
+						{/* Info Tugas & Mode Penilaian Card */}
+						<div className='bg-white border-2 border-[#18181B] rounded-2xl shadow-[4px_4px_0px_0px_#18181B] p-4 sm:p-5 space-y-4'>
 							{/* Mode Penilaian Switcher */}
-							<div className='mb-6 p-4 bg-[#FFF5F0] border-4 border-[#0D0D0D] shadow-[4px_4px_0px_0px_#0D0D0D]'>
-								<label className='block text-xs font-black text-[#0D0D0D] uppercase tracking-widest mb-3'>
-									Pilih Metode Input Nilai
+							<div className='p-3.5 sm:p-4 bg-[#F6F4EF] border-2 border-[#18181B] rounded-2xl'>
+								<label className='block text-[10px] font-black text-[#18181B]/75 uppercase tracking-wider mb-2.5'>
+									Metode Input Nilai
 								</label>
-								<div className='grid grid-cols-1 sm:grid-cols-2 gap-3'>
+								<div className='grid grid-cols-1 sm:grid-cols-2 gap-2.5'>
 									<button
 										type='button'
 										onClick={() => setModePenilaian('langsung')}
-										className={`py-3 px-4 font-black text-sm uppercase tracking-wider border-3 border-[#0D0D0D] transition-all flex items-center justify-center gap-2 ${
+										className={`py-2.5 px-4 min-h-[44px] font-black text-xs sm:text-sm uppercase tracking-wider border-2 border-[#18181B] rounded-xl transition-all flex items-center justify-center gap-2 cursor-pointer ${
 											modePenilaian === 'langsung'
-												? 'bg-[#0D0D0D] text-white shadow-[3px_3px_0px_0px_#F5C518] -translate-y-0.5'
-												: 'bg-white text-[#0D0D0D] shadow-[2px_2px_0px_0px_#0D0D0D] hover:bg-[#F5C518]'
+												? 'bg-[#18181B] text-[#F2CC8F] shadow-[3px_3px_0px_0px_#F2CC8F]'
+												: 'bg-white text-[#18181B] hover:bg-[#FBF5E6]'
 										}`}>
-										<span>🎯</span>
-										<span>Nilai Langsung (0 - 100)</span>
+										<Target className='w-4 h-4 shrink-0' strokeWidth={2.5} />
+										<span>Nilai Langsung (0–100)</span>
 									</button>
 									<button
 										type='button'
 										onClick={() => setModePenilaian('jumlah_benar')}
-										className={`py-3 px-4 font-black text-sm uppercase tracking-wider border-3 border-[#0D0D0D] transition-all flex items-center justify-center gap-2 ${
+										className={`py-2.5 px-4 min-h-[44px] font-black text-xs sm:text-sm uppercase tracking-wider border-2 border-[#18181B] rounded-xl transition-all flex items-center justify-center gap-2 cursor-pointer ${
 											modePenilaian === 'jumlah_benar'
-												? 'bg-[#00A693] text-white shadow-[3px_3px_0px_0px_#0D0D0D] -translate-y-0.5'
-												: 'bg-white text-[#0D0D0D] shadow-[2px_2px_0px_0px_#0D0D0D] hover:bg-[#A3E635]'
+												? 'bg-[#52B788] text-[#18181B] shadow-[3px_3px_0px_0px_#18181B]'
+												: 'bg-white text-[#18181B] hover:bg-[#EAF7F0]'
 										}`}>
-										<span>⭐</span>
-										<span>Hitung dari Jumlah Benar</span>
+										<Calculator className='w-4 h-4 shrink-0' strokeWidth={2.5} />
+										<span>Hitung Jumlah Benar</span>
 									</button>
 								</div>
 
 								{/* Konfigurasi Mode Jumlah Benar */}
 								{modePenilaian === 'jumlah_benar' && (
-									<div className='mt-4 pt-4 border-t-2 border-[#0D0D0D] space-y-4'>
-										<div className='grid grid-cols-1 sm:grid-cols-3 gap-4'>
+									<div className='mt-3.5 pt-3.5 border-t-2 border-[#18181B]/15 space-y-3.5'>
+										<div className='grid grid-cols-1 sm:grid-cols-3 gap-3'>
 											<div>
-												<label className='block text-[11px] font-black text-[#0D0D0D] uppercase tracking-tight mb-1'>
-													Total Soal / Skor Maksimal
+												<label className='block text-[10px] font-black text-[#18181B]/75 uppercase tracking-wider mb-1'>
+													Total Soal / Skor Maks
 												</label>
 												<input
 													type='number'
@@ -1163,13 +1232,13 @@ export default function PenilaianPage() {
 													value={totalSoal}
 													onChange={(e) => handleTotalSoalChange(e.target.value)}
 													onWheel={(e) => e.target.blur()}
-													className='neo-input w-full font-black text-lg text-center bg-white'
+													className='neo-input !h-11 !py-2 w-full font-black text-base text-center bg-white'
 													placeholder='25'
 												/>
 											</div>
 											<div>
-												<label className='block text-[11px] font-black text-[#0D0D0D] uppercase tracking-tight mb-1'>
-													Skala Target Nilai (1–100)
+												<label className='block text-[10px] font-black text-[#18181B]/75 uppercase tracking-wider mb-1'>
+													Skala Target (1–100)
 												</label>
 												<input
 													type='number'
@@ -1178,175 +1247,168 @@ export default function PenilaianPage() {
 													value={skalaMaks}
 													onChange={(e) => handleSkalaMaksChange(e.target.value)}
 													onWheel={(e) => e.target.blur()}
-													className='neo-input w-full font-black text-lg text-center bg-white'
+													className='neo-input !h-11 !py-2 w-full font-black text-base text-center bg-white'
 													placeholder='100'
 												/>
 											</div>
 											<div>
-												<label className='block text-[11px] font-black text-[#0D0D0D] uppercase tracking-tight mb-1'>
+												<label className='block text-[10px] font-black text-[#18181B]/75 uppercase tracking-wider mb-1'>
 													Format Pembulatan
 												</label>
 												<div className='relative'>
 													<select
 														value={pembulatan}
 														onChange={(e) => handlePembulatanChange(e.target.value)}
-														className='neo-input w-full appearance-none pr-8 cursor-pointer font-bold text-sm bg-white'>
-														<option value='decimal_1'>1 Desimal (cth: 87.5)</option>
-														<option value='decimal_2'>2 Desimal (cth: 87.67)</option>
-														<option value='round'>Bulat Utuh (cth: 88)</option>
+														className='neo-input !h-11 !py-2 !pr-9 w-full appearance-none cursor-pointer font-bold text-base sm:text-sm bg-white'>
+														<option value='decimal_1'>1 Desimal (87.5)</option>
+														<option value='decimal_2'>2 Desimal (87.67)</option>
+														<option value='round'>Bulat Utuh (88)</option>
 													</select>
-													<div className='absolute inset-y-0 right-3 flex items-center pointer-events-none font-bold text-[#0D0D0D]'>▼</div>
+													<ChevronDown className='w-4 h-4 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none text-[#18181B]' strokeWidth={2.5} />
 												</div>
 											</div>
 										</div>
 
 										{/* Quick Presets */}
-										<div className='flex flex-wrap items-center gap-2'>
-											<span className='text-xs font-black uppercase text-gray-600 mr-1'>Preset Soal:</span>
+										<div className='flex flex-wrap items-center gap-1.5'>
+											<span className='text-[10px] font-black uppercase text-[#18181B]/65 mr-1'>Preset Soal:</span>
 											{[10, 15, 20, 25, 30, 40, 50].map((preset) => (
 												<button
 													key={preset}
 													type='button'
 													onClick={() => handleTotalSoalChange(preset)}
-													className={`px-3 py-1 text-xs font-black border-2 border-[#0D0D0D] transition-all ${
+													className={`px-2.5 py-1 min-h-[32px] text-xs font-black rounded-lg border-2 border-[#18181B] transition-all cursor-pointer ${
 														parseInt(totalSoal) === preset
-															? 'bg-[#F5C518] text-[#0D0D0D] shadow-[2px_2px_0px_0px_#0D0D0D] -translate-y-0.5'
-															: 'bg-white text-[#0D0D0D] shadow-[1px_1px_0px_0px_#0D0D0D] hover:bg-gray-100'
+															? 'bg-[#F2CC8F] text-[#18181B] shadow-[2px_2px_0px_0px_#18181B]'
+															: 'bg-white text-[#18181B] hover:bg-[#FBF5E6]'
 													}`}>
 													{preset} Soal
 												</button>
 											))}
 										</div>
 
-										<div className='text-xs font-bold text-[#0D0D0D] bg-[#A3E635] p-2 border-2 border-[#0D0D0D] shadow-[2px_2px_0px_0px_#0D0D0D] flex items-center gap-2'>
-											<span>💡</span>
+										<div className='text-xs font-bold text-[#18181B] bg-[#EAF7F0] p-2.5 rounded-xl border-2 border-[#18181B] flex items-center gap-2'>
+											<Lightbulb className='w-4 h-4 shrink-0 text-[#2D7A58]' strokeWidth={2.5} />
 											<span>
-												Rumus: <b>(Jumlah Benar ÷ {totalSoal || 25}) × {skalaMaks || 100}</b>. Nilai otomatis dihitung dan disimpan skala 0–100.
+												Rumus: <b>(Jumlah Benar ÷ {totalSoal || 25}) × {skalaMaks || 100}</b>. Nilai otomatis tersimpan skala 0–100.
 											</span>
 										</div>
 									</div>
 								)}
 							</div>
 
-							<div className='grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 mb-4'>
+							{/* Metadata Judul, Tipe, Tanggal, Deskripsi */}
+							<div className='grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3.5'>
 								<div className='lg:col-span-2'>
-									<label className='block text-sm font-bold text-[#0D0D0D] mb-1 uppercase tracking-tight'>Judul Tugas / Materi</label>
+									<label className='block text-[10px] font-black text-[#18181B]/75 mb-1 uppercase tracking-wider'>
+										Judul Tugas / Materi
+									</label>
 									<input
 										type='text'
 										value={judul}
 										onChange={(e) => setJudul(e.target.value)}
-										className={`neo-input w-full ${selectedTugasId ? 'bg-[#FFF5F0]' : 'bg-white'}`}
+										className={`neo-input !h-11 !py-2 w-full text-base sm:text-sm font-bold ${selectedTugasId ? 'bg-[#F6F4EF]' : 'bg-white'}`}
 										placeholder='Contoh: UH Matematika Bab 1'
 									/>
 								</div>
 								<div>
-									<label className='block text-sm font-bold text-[#0D0D0D] mb-1 uppercase tracking-tight'>Tipe</label>
+									<label className='block text-[10px] font-black text-[#18181B]/75 mb-1 uppercase tracking-wider'>
+										Tipe
+									</label>
 									<div className='relative'>
 										<select
 											value={type}
 											onChange={(e) => setType(e.target.value)}
-											className={`neo-input w-full appearance-none pr-10 cursor-pointer ${selectedTugasId ? 'bg-[#FFF5F0]' : 'bg-white'}`}>
+											className={`neo-input !h-11 !py-2 !pr-9 w-full appearance-none cursor-pointer text-base sm:text-sm font-bold ${selectedTugasId ? 'bg-[#F6F4EF]' : 'bg-white'}`}>
 											<option value='Formatif'>Formatif</option>
 											<option value='Sumatif'>Sumatif</option>
 											<option value='SAS'>SAS</option>
 										</select>
-										<div className='absolute inset-y-0 right-4 flex items-center pointer-events-none font-bold text-[#0D0D0D]'>▼</div>
+										<ChevronDown className='w-4 h-4 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none text-[#18181B]' strokeWidth={2.5} />
 									</div>
 								</div>
 								<div>
-									<label className='block text-sm font-bold text-[#0D0D0D] mb-1 uppercase tracking-tight'>Tanggal</label>
+									<label className='block text-[10px] font-black text-[#18181B]/75 mb-1 uppercase tracking-wider'>
+										Tanggal
+									</label>
 									<input
 										type='date'
 										value={tanggal}
 										onChange={(e) => setTanggal(e.target.value)}
-										className={`neo-input w-full ${selectedTugasId ? 'bg-[#FFF5F0]' : 'bg-white'}`}
+										className={`neo-input !h-11 !py-2 w-full text-base sm:text-sm font-bold ${selectedTugasId ? 'bg-[#F6F4EF]' : 'bg-white'}`}
 									/>
 								</div>
 							</div>
 
-							<div className='mb-4'>
-								<label className='block text-sm font-bold text-[#0D0D0D] mb-1 uppercase tracking-tight'>Deskripsi (Opsional)</label>
+							<div>
+								<label className='block text-[10px] font-black text-[#18181B]/75 mb-1 uppercase tracking-wider'>
+									Deskripsi (Opsional)
+								</label>
 								<textarea
 									value={deskripsi}
 									onChange={(e) => setDeskripsi(e.target.value)}
 									rows={2}
-									className={`neo-input w-full resize-none ${selectedTugasId ? 'bg-[#FFF5F0]' : 'bg-white'}`}
+									className={`neo-input w-full px-3.5 py-2.5 text-base sm:text-sm font-bold resize-none ${selectedTugasId ? 'bg-[#F6F4EF]' : 'bg-white'}`}
 									placeholder='Catatan tambahan tentang tugas ini'
 								/>
 							</div>
 
 							{selectedTugasId && userRole !== 'Kepala Sekolah' && (
-								<div className='flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 mt-2'>
-									<div className='bg-[#2F80ED] text-white font-bold px-4 py-3 rounded-xl border-2 border-[#0D0D0D] shadow-[3px_3px_0px_0px_#0D0D0D] text-sm flex items-center gap-2 flex-auto'>
-										<svg
-											className='w-6 h-6 flex-shrink-0'
-											fill='none'
-											stroke='currentColor'
-											viewBox='0 0 24 24'
-											strokeWidth={3}>
-											<path
-												strokeLinecap='round'
-												strokeLinejoin='round'
-												d='M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z'
-											/>
-										</svg>
+								<div className='flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 pt-1'>
+									<div className='bg-[#6C91BF]/20 text-[#18181B] font-bold px-3.5 py-2.5 rounded-xl border-2 border-[#18181B] text-xs sm:text-sm flex items-center gap-2.5 flex-1'>
+										<Info className='w-5 h-5 shrink-0' strokeWidth={2.5} />
 										<span>
-											Sedang mengedit. Klik <b>Simpan Perubahan</b> untuk update info/mode tugas, atau klik <b>Baris Siswa</b> untuk edit nilai.
+											Mode Edit: Klik <b>Simpan Info</b> untuk perbarui data tugas, atau ketuk <b>Baris Siswa</b> untuk ubah nilai.
 										</span>
 									</div>
-									<button
-										onClick={handleUpdateInfoTugas}
-										disabled={saving}
-										className='flex-shrink-0 w-full sm:w-auto neo-btn-primary bg-[#0D0D0D] text-white px-6 py-3 uppercase tracking-wider flex items-center justify-center gap-2'>
-										{saving ? 'Menyimpan...' : 'Simpan Perubahan'}
-									</button>
+									<div className='flex items-center gap-2 shrink-0'>
+										<button
+											type='button'
+											onClick={handleUpdateInfoTugas}
+											disabled={saving}
+											className='flex-1 sm:flex-none px-4 py-2.5 min-h-[44px] bg-[#52B788] hover:bg-[#419e73] text-[#18181B] border-2 border-[#18181B] rounded-xl shadow-[3px_3px_0px_0px_#18181B] font-black text-xs uppercase tracking-wider inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50'>
+											<Save className='w-4 h-4' strokeWidth={2.5} />
+											<span>{saving ? 'Menyimpan...' : 'Simpan Info'}</span>
+										</button>
+										<button
+											type='button'
+											onClick={handleHapusTugas}
+											disabled={saving}
+											aria-label='Hapus tugas ini'
+											title='Hapus tugas ini'
+											className='px-3.5 py-2.5 min-h-[44px] bg-[#FBEAE4] hover:bg-[#E07A5F] text-[#18181B] border-2 border-[#18181B] rounded-xl shadow-[3px_3px_0px_0px_#18181B] font-black text-xs uppercase inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50'>
+											<Trash2 className='w-4 h-4' strokeWidth={2.5} />
+											<span>Hapus</span>
+										</button>
+									</div>
 								</div>
 							)}
-							
+
 							{selectedTugasId && userRole === 'Kepala Sekolah' && (
-								<div className='bg-[#6366F1] text-white font-bold px-4 py-3 border-2 border-[#0D0D0D] shadow-[3px_3px_0px_0px_#0D0D0D] text-sm flex items-center justify-between gap-2 mt-4'>
+								<div className='bg-[#6C91BF]/25 text-[#18181B] font-bold px-4 py-3 rounded-xl border-2 border-[#18181B] text-xs sm:text-sm flex items-center justify-between gap-2'>
 									<div className='flex items-center gap-2'>
-										<span className='text-lg'>🎓</span>
+										<GraduationCap className='w-5 h-5 shrink-0' strokeWidth={2.5} />
 										<span>Mode Supervisi: Memantau rincian nilai tugas siswa (Hanya Lihat).</span>
 									</div>
-									<span className='bg-white text-[#0D0D0D] px-2.5 py-0.5 text-xs font-black uppercase border border-black'>
+									<span className='bg-white text-[#18181B] px-2.5 py-0.5 rounded-lg text-[10px] font-black uppercase border border-[#18181B]'>
 										Read Only
 									</span>
 								</div>
 							)}
+
 							{selectedTugasId && isOnlineTaskId(selectedTugasId) && extractOnlineTaskPin(selectedTugasId) && (
-								<div className='mt-4 p-3 bg-[#DBEAFE] border-2 border-[#0D0D0D] shadow-[3px_3px_0px_0px_#0D0D0D] flex flex-wrap items-center justify-between gap-2'>
-									<div className='text-xs font-black text-[#0D0D0D] flex items-center gap-2'>
-										<span>🌐</span>
+								<div className='p-3 bg-[#6C91BF]/20 border-2 border-[#18181B] rounded-xl flex flex-wrap items-center justify-between gap-2'>
+									<div className='text-xs font-black text-[#18181B] flex items-center gap-2'>
+										<Globe className='w-4 h-4 shrink-0' strokeWidth={2.5} />
 										<span>Tugas Online • PIN: {extractOnlineTaskPin(selectedTugasId)}</span>
 									</div>
 									<Link
 										href={`/tugas/hasil/${extractOnlineTaskPin(selectedTugasId)}`}
-										className='px-3 py-1 bg-[#2F80ED] text-white text-xs font-black uppercase border-2 border-[#0D0D0D] shadow-[2px_2px_0px_0px_#0D0D0D] hover:-translate-y-0.5 transition-all'>
-										Lihat Hasil Online ↗
+										className='px-3 py-1.5 bg-white hover:bg-[#F2CC8F] text-[#18181B] text-xs font-black uppercase border-2 border-[#18181B] rounded-xl shadow-[2px_2px_0px_0px_#18181B] inline-flex items-center gap-1 transition-all'>
+										<span>Lihat Hasil Online</span>
+										<ArrowUpRight className='w-3.5 h-3.5' strokeWidth={2.5} />
 									</Link>
 								</div>
-							)}
-
-							{selectedTugasId && userRole !== 'Kepala Sekolah' && (
-								<button
-									onClick={handleHapusTugas}
-									disabled={saving}
-									className='w-full neo-btn-outline bg-[#E8451A] text-white hover:bg-white hover:text-[#E8451A] uppercase tracking-wider flex items-center justify-center gap-2 mt-4'>
-									<svg
-										className='w-5 h-5'
-										fill='none'
-										stroke='currentColor'
-										viewBox='0 0 24 24'
-										strokeWidth={3}>
-										<path
-											strokeLinecap='round'
-											strokeLinejoin='round'
-											d='M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16'
-										/>
-									</svg>
-									Hapus Tugas Ini
-								</button>
 							)}
 						</div>
 
@@ -1366,61 +1428,59 @@ export default function PenilaianPage() {
 							}}
 						/>
 
-						{/* Tabel Siswa */}
-						<div className='neo-card p-0 overflow-hidden bg-white'>
-							<div className='p-4 bg-[#F5C518] border-b-4 border-[#0D0D0D] space-y-3'>
+						{/* Daftar Nilai Siswa */}
+						<div className='bg-white border-2 border-[#18181B] rounded-2xl shadow-[4px_4px_0px_0px_#18181B] overflow-hidden'>
+							<div className='p-3.5 sm:p-4 bg-[#EDEAE2] border-b-2 border-[#18181B] space-y-3'>
 								<div className='relative'>
-									<div className='absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none'>
-										<svg
-											className='h-5 w-5 text-[#0D0D0D]'
-											fill='none'
-											viewBox='0 0 24 24'
-											stroke='currentColor'
-											strokeWidth={3}>
-											<path
-												strokeLinecap='round'
-												strokeLinejoin='round'
-												d='M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z'
-											/>
-										</svg>
-									</div>
+									<Search className='w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-[#18181B]/65 pointer-events-none' strokeWidth={2.5} />
 									<input
 										type='text'
 										placeholder='Cari Nama atau NIS Siswa...'
 										value={searchSiswa}
 										onChange={(e) => setSearchSiswa(e.target.value)}
-										className='neo-input neo-input-with-icon bg-white w-full'
+										className='w-full h-11 pl-10 pr-9 bg-white border-2 border-[#18181B] rounded-xl font-bold text-base sm:text-sm text-[#18181B] outline-none'
 									/>
+									{searchSiswa && (
+										<button
+											type='button'
+											onClick={() => setSearchSiswa('')}
+											aria-label='Hapus pencarian siswa'
+											className='absolute right-2.5 top-1/2 -translate-y-1/2 w-7 h-7 rounded-lg hover:bg-[#EDEAE2] flex items-center justify-center text-[#18181B] cursor-pointer'>
+											<X className='w-4 h-4' strokeWidth={2.5} />
+										</button>
+									)}
 								</div>
 
 								{/* Toolbar Cepat (Hanya di mode tugas baru) */}
 								{!selectedTugasId && userRole !== 'Kepala Sekolah' && (
-									<div className='flex flex-wrap items-center justify-between gap-2 pt-1'>
+									<div className='flex flex-wrap items-center justify-between gap-2'>
 										<div className='flex flex-wrap items-center gap-2'>
 											{modePenilaian === 'jumlah_benar' && (
 												<button
 													type='button'
 													onClick={handleSetAllMax}
-													className='px-3 py-1.5 bg-[#00A693] text-white font-black text-xs uppercase tracking-wider border-2 border-[#0D0D0D] shadow-[2px_2px_0px_0px_#0D0D0D] hover:-translate-y-0.5 hover:shadow-[3px_3px_0px_0px_#0D0D0D] transition-all flex items-center gap-1.5'>
-													<span>✨</span>
-													<span>Isi Semua Benar ({totalSoal})</span>
+													className='px-3 py-1.5 min-h-[36px] bg-[#52B788] hover:bg-[#419e73] text-[#18181B] font-black text-xs uppercase rounded-xl border-2 border-[#18181B] shadow-[2px_2px_0px_0px_#18181B] transition-all inline-flex items-center gap-1.5 cursor-pointer'>
+													<Sparkles className='w-3.5 h-3.5' strokeWidth={2.5} />
+													<span>Semua Benar ({totalSoal})</span>
 												</button>
 											)}
 											<button
 												type='button'
 												onClick={handleFillEmptyWithZero}
-												className='px-3 py-1.5 bg-white text-[#0D0D0D] font-black text-xs uppercase tracking-wider border-2 border-[#0D0D0D] shadow-[2px_2px_0px_0px_#0D0D0D] hover:-translate-y-0.5 hover:shadow-[3px_3px_0px_0px_#0D0D0D] transition-all'>
-												0️⃣ Isi Kosong = 0
+												className='px-3 py-1.5 min-h-[36px] bg-white hover:bg-[#F2CC8F] text-[#18181B] font-black text-xs uppercase rounded-xl border-2 border-[#18181B] shadow-[2px_2px_0px_0px_#18181B] transition-all inline-flex items-center gap-1.5 cursor-pointer'>
+												<CheckCircle2 className='w-3.5 h-3.5' strokeWidth={2.5} />
+												<span>Isi Kosong = 0</span>
 											</button>
 											<button
 												type='button'
 												onClick={handleClearAll}
-												className='px-3 py-1.5 bg-white text-[#E8451A] font-black text-xs uppercase tracking-wider border-2 border-[#0D0D0D] shadow-[2px_2px_0px_0px_#0D0D0D] hover:-translate-y-0.5 hover:shadow-[3px_3px_0px_0px_#0D0D0D] transition-all'>
-												🧹 Kosongkan
+												className='px-3 py-1.5 min-h-[36px] bg-[#FBEAE4] hover:bg-[#E07A5F] text-[#18181B] font-black text-xs uppercase rounded-xl border-2 border-[#18181B] shadow-[2px_2px_0px_0px_#18181B] transition-all inline-flex items-center gap-1.5 cursor-pointer'>
+												<Eraser className='w-3.5 h-3.5' strokeWidth={2.5} />
+												<span>Kosongkan</span>
 											</button>
 										</div>
 										{modePenilaian === 'jumlah_benar' && (
-											<span className='text-xs font-black text-[#0D0D0D] bg-white px-2 py-1 border-2 border-[#0D0D0D] shadow-[1px_1px_0px_0px_#0D0D0D]'>
+											<span className='text-[11px] font-black text-[#18181B] bg-white px-2.5 py-1 rounded-lg border border-[#18181B]'>
 												Maks: {totalSoal} Soal
 											</span>
 										)}
@@ -1428,75 +1488,105 @@ export default function PenilaianPage() {
 								)}
 							</div>
 
-							{/* Header Tabel */}
-							<div className='grid grid-cols-12 gap-3 p-4 bg-[#0D0D0D] text-white border-b-4 border-[#0D0D0D] text-sm font-bold uppercase tracking-wider'>
+							{/* Header Tabel (Desktop Only) */}
+							<div className='hidden md:grid grid-cols-12 gap-3 px-4 py-3 bg-[#18181B] text-white text-xs font-black uppercase tracking-wider'>
 								<div className='col-span-1 text-center'>No</div>
-								<div className={modePenilaian === 'jumlah_benar' ? 'col-span-4 sm:col-span-4' : 'col-span-5 sm:col-span-6'}>Nama Siswa</div>
+								<div className={modePenilaian === 'jumlah_benar' ? 'col-span-4' : 'col-span-6'}>Nama Siswa</div>
 								{modePenilaian === 'jumlah_benar' ? (
 									<>
-										<div className='col-span-3 sm:col-span-3 text-center'>Benar (/{totalSoal})</div>
-										<div className='col-span-2 sm:col-span-2 text-center'>Nilai (100)</div>
+										<div className='col-span-3 text-center'>Benar (/{totalSoal})</div>
+										<div className='col-span-2 text-center'>Nilai (100)</div>
 									</>
 								) : (
-									<div className='col-span-4 sm:col-span-3 text-center'>Nilai (0-100)</div>
+									<div className='col-span-3 text-center'>Nilai (0–100)</div>
 								)}
-								<div className='col-span-2 text-center'>
-									<span className='block md:hidden'>Ket.</span>
-									<span className='hidden md:block'>Predikat</span>
-								</div>
+								<div className='col-span-2 text-center'>Predikat</div>
 							</div>
 
-							<div className='divide-y-2 divide-[#0D0D0D] max-h-[600px] overflow-y-auto bg-white'>
+							<div className='divide-y-2 divide-[#18181B]/15 max-h-[600px] overflow-y-auto bg-white'>
 								{filteredSiswa.length === 0 ? (
-									<div className='p-8 text-center text-[#0D0D0D] font-bold'>Tidak ada siswa di kelas ini</div>
+									<div className='p-8 text-center text-sm font-black text-[#18181B]/70'>
+										Tidak ada siswa yang sesuai di kelas ini
+									</div>
 								) : (
 									filteredSiswa.map((siswa, idx) => {
 										const nilaiSiswa = nilai[siswa.id] || '';
 										const benarSiswa = jumlahBenar[siswa.id] !== undefined ? jumlahBenar[siswa.id] : '';
 										const isEditMode = !!selectedTugasId;
 										const isNewStudentInTask = isEditMode && !initialSiswaIds.includes(siswa.id);
-
 										const studentIsActive = isStudentActive(siswa);
 
 										return (
 											<div
 												key={siswa.id}
 												onClick={() => {
-													if (isEditMode && studentIsActive && userRole !== 'Kepala Sekolah') handleEditNilai(siswa.id, nilaiSiswa, benarSiswa);
+													if (isEditMode && studentIsActive && userRole !== 'Kepala Sekolah') {
+														handleEditNilai(siswa.id, nilaiSiswa, benarSiswa);
+													}
 												}}
-												className={`grid grid-cols-12 gap-3 p-3.5 items-center transition-all ${
+												className={`p-3.5 sm:px-4 transition-all flex flex-col gap-3 md:grid md:grid-cols-12 md:gap-3 md:items-center ${
 													!studentIsActive
-														? 'bg-gray-100 opacity-60'
+														? 'bg-[#EDEAE2]/60 opacity-65'
 														: isEditMode
-														? 'cursor-pointer hover:bg-[#F5C518] group'
-														: 'hover:bg-[#FFF5F0]'
+														? 'cursor-pointer hover:bg-[#FBF5E6] group'
+														: 'hover:bg-[#F6F4EF]/70'
 												}`}>
-												<div className='col-span-1 text-center text-[#0D0D0D] font-black'>{idx + 1}</div>
-												<div className={modePenilaian === 'jumlah_benar' ? 'col-span-4 sm:col-span-4' : 'col-span-5 sm:col-span-6'}>
-													<div className='flex items-center gap-2'>
-														<p className='font-bold text-[#0D0D0D] text-base group-hover:underline transition-colors'>{siswa.nama_lengkap}</p>
-														{!studentIsActive && (
-															<span className='px-2 py-0.5 rounded-md text-[10px] font-bold bg-[#E8451A] text-white border-2 border-[#0D0D0D] shadow-[2px_2px_0px_0px_#0D0D0D] uppercase'>
-																{siswa.status}
-															</span>
-														)}
-														{isNewStudentInTask && studentIsActive && (
-															<span className='px-2 py-0.5 rounded-md text-[10px] font-bold bg-[#00A693] text-white border-2 border-[#0D0D0D] shadow-[2px_2px_0px_0px_#0D0D0D]'>BARU</span>
-														)}
+												{/* Nomor (Desktop) */}
+												<div className='hidden md:flex md:col-span-1 justify-center'>
+													<span className='w-7 h-7 rounded-lg bg-[#F2CC8F] border border-[#18181B] text-xs font-black text-[#18181B] flex items-center justify-center'>
+														{idx + 1}
+													</span>
+												</div>
+
+												{/* Identitas Siswa + Predikat Mobile */}
+												<div className={`flex items-start justify-between gap-2.5 ${modePenilaian === 'jumlah_benar' ? 'md:col-span-4' : 'md:col-span-6'}`}>
+													<div className='flex items-start gap-2.5 min-w-0'>
+														<span className='md:hidden w-7 h-7 rounded-lg bg-[#F2CC8F] border border-[#18181B] text-xs font-black text-[#18181B] flex items-center justify-center shrink-0'>
+															{idx + 1}
+														</span>
+														<div className='min-w-0'>
+															<div className='flex flex-wrap items-center gap-1.5'>
+																<p className='font-black text-[#18181B] text-sm sm:text-base leading-snug group-hover:underline'>
+																	{siswa.nama_lengkap}
+																</p>
+																{!studentIsActive && (
+																	<span className='px-1.5 py-0.5 rounded text-[10px] font-black bg-[#E07A5F] text-[#18181B] border border-[#18181B] uppercase'>
+																		{siswa.status}
+																	</span>
+																)}
+																{isNewStudentInTask && studentIsActive && (
+																	<span className='px-1.5 py-0.5 rounded text-[10px] font-black bg-[#52B788] text-[#18181B] border border-[#18181B]'>
+																		BARU
+																	</span>
+																)}
+															</div>
+															<p className='text-[11px] text-[#18181B]/65 font-mono font-bold mt-0.5'>
+																NIS: {siswa.nis || '-'}
+															</p>
+														</div>
 													</div>
-													<p className='text-xs text-gray-600 font-mono font-bold mt-0.5'>{siswa.nis || '-'}</p>
+
+													{/* Predikat Badge (Mobile Corner) */}
+													<span className={`md:hidden w-8 h-8 rounded-xl border-2 border-[#18181B] font-black text-xs flex items-center justify-center shrink-0 ${
+														isValidScore(nilaiSiswa) ? 'bg-[#6C91BF] text-[#18181B]' : 'bg-[#F6F4EF] text-[#18181B]/60'
+													}`}>
+														{getPredikat(nilaiSiswa)}
+													</span>
 												</div>
 
 												{modePenilaian === 'jumlah_benar' ? (
-													<>
+													<div className='grid grid-cols-2 gap-2.5 md:contents'>
 														{/* INPUT / VIEW JUMLAH BENAR */}
-														<div className='col-span-3 sm:col-span-3 flex items-center justify-center gap-1'>
+														<div className='md:col-span-3 flex flex-col md:flex-row md:items-center md:justify-center gap-1'>
+															<span className='md:hidden text-[10px] font-black uppercase text-[#18181B]/65'>
+																Benar (/{totalSoal})
+															</span>
 															{isEditMode ? (
-																<div className='px-3 py-1.5 bg-white border-2 border-[#0D0D0D] shadow-[2px_2px_0px_0px_#0D0D0D] font-black text-sm text-[#0D0D0D]'>
+																<div className='px-3 py-2 min-h-[40px] flex items-center justify-center bg-[#F6F4EF] border-2 border-[#18181B] rounded-xl font-black text-sm text-[#18181B]'>
 																	{benarSiswa !== '' ? `${benarSiswa} / ${totalSoal}` : '-'}
 																</div>
 															) : (
-																<div className='relative w-full max-w-[110px] flex items-center'>
+																<div className='relative w-full md:max-w-[115px] flex items-center'>
 																	<input
 																		type='number'
 																		min='0'
@@ -1505,41 +1595,45 @@ export default function PenilaianPage() {
 																		value={benarSiswa}
 																		onChange={(e) => handleJumlahBenarChange(siswa.id, e.target.value)}
 																		onWheel={(e) => e.target.blur()}
-																		className='neo-input text-center text-lg font-black w-full px-2 py-1.5 bg-white disabled:opacity-50 disabled:bg-gray-200 disabled:cursor-not-allowed'
+																		className='neo-input !h-11 !py-1.5 !pr-10 text-center text-base font-black w-full bg-white disabled:opacity-50 disabled:bg-[#EDEAE2] disabled:cursor-not-allowed'
 																		placeholder='0'
 																	/>
-																	<span className='absolute right-2 text-xs font-bold text-gray-400 pointer-events-none'>/{totalSoal}</span>
+																	<span className='absolute right-2.5 text-[11px] font-bold text-[#18181B]/50 pointer-events-none'>/{totalSoal}</span>
 																</div>
 															)}
 														</div>
 
 														{/* NILAI TERKONVERSI */}
-														<div className='col-span-2 sm:col-span-2 flex justify-center'>
+														<div className='md:col-span-2 flex flex-col md:flex-row md:justify-center gap-1'>
+															<span className='md:hidden text-[10px] font-black uppercase text-[#18181B]/65'>
+																Nilai (100)
+															</span>
 															<div
-																className={`w-16 h-10 flex items-center justify-center rounded-xl font-black border-2 border-[#0D0D0D] shadow-[3px_3px_0px_0px_#0D0D0D] ${getNilaiColor(
+																className={`w-full md:w-16 h-11 md:h-10 flex items-center justify-center rounded-xl font-black border-2 border-[#18181B] shadow-[2px_2px_0px_0px_#18181B] ${getNilaiColor(
 																	nilaiSiswa,
 																)}`}>
 																{nilaiSiswa !== '' && Number(nilaiSiswa) >= 0 ? (
 																	nilaiSiswa
 																) : (
-																	<span className='text-[10px] tracking-widest text-gray-500'>-</span>
+																	<span className='text-[10px] tracking-widest opacity-60'>-</span>
 																)}
 															</div>
 														</div>
-													</>
+													</div>
 												) : (
 													/* MODE NILAI LANGSUNG (0-100) */
-													<div className='col-span-4 sm:col-span-3 flex justify-center'>
+													<div className='md:col-span-3 flex flex-col md:flex-row md:justify-center gap-1'>
+														<span className='md:hidden text-[10px] font-black uppercase text-[#18181B]/65'>
+															Nilai (0–100)
+														</span>
 														{isEditMode ? (
-															// --- VIEW MODE (Badge) ---
 															<div
-																className={`w-16 h-10 flex items-center justify-center rounded-xl font-black border-2 border-[#0D0D0D] shadow-[3px_3px_0px_0px_#0D0D0D] transform transition-transform group-hover:-translate-y-1 group-hover:shadow-[4px_4px_0px_0px_#0D0D0D] ${getNilaiColor(
+																className={`w-full md:w-20 h-11 md:h-10 flex items-center justify-center rounded-xl font-black border-2 border-[#18181B] shadow-[2px_2px_0px_0px_#18181B] transition-transform group-hover:-translate-y-0.5 ${getNilaiColor(
 																	nilaiSiswa,
 																)}`}>
-																{isValidScore(nilaiSiswa) ? nilaiSiswa : <span className="text-[10px] tracking-widest text-[#E8451A]">KOSONG</span>}
+																{isValidScore(nilaiSiswa) ? nilaiSiswa : <span className='text-[10px] tracking-widest text-[#B44A2D]'>KOSONG</span>}
 															</div>
 														) : (
-															// --- INPUT MODE (Form) ---
 															<input
 																type='number'
 																min='0'
@@ -1548,16 +1642,18 @@ export default function PenilaianPage() {
 																value={nilaiSiswa}
 																onChange={(e) => handleNilaiChange(siswa.id, e.target.value)}
 																onWheel={(e) => e.target.blur()}
-																className='neo-input text-center text-lg font-black w-full px-2 py-2 disabled:opacity-50 disabled:bg-gray-200 disabled:cursor-not-allowed'
+																className='neo-input !h-11 !py-1.5 text-center text-base font-black w-full md:max-w-[110px] bg-white disabled:opacity-50 disabled:bg-[#EDEAE2] disabled:cursor-not-allowed'
 																placeholder='0'
 															/>
 														)}
 													</div>
 												)}
 
-												{/* Predikat */}
-												<div className='col-span-2 text-center'>
-													<span className={`inline-block w-8 h-8 leading-7 border-2 border-[#0D0D0D] shadow-[2px_2px_0px_0px_#0D0D0D] rounded-full font-black text-sm ${isValidScore(nilaiSiswa) ? 'bg-[#2F80ED] text-white' : 'bg-white text-[#0D0D0D]'}`}>
+												{/* Predikat (Desktop) */}
+												<div className='hidden md:flex md:col-span-2 justify-center'>
+													<span className={`w-9 h-9 rounded-xl border-2 border-[#18181B] shadow-[2px_2px_0px_0px_#18181B] font-black text-sm flex items-center justify-center ${
+														isValidScore(nilaiSiswa) ? 'bg-[#6C91BF] text-[#18181B]' : 'bg-[#F6F4EF] text-[#18181B]/60'
+													}`}>
 														{getPredikat(nilaiSiswa)}
 													</span>
 												</div>
@@ -1570,50 +1666,22 @@ export default function PenilaianPage() {
 
 						{/* Floating Action Button / Save Button */}
 						{!selectedTugasId && userRole !== 'Kepala Sekolah' && (
-							<div className='neo-floating-bar bg-[#FFF5F0] flex justify-end'>
-								<button
-									onClick={handleSimpanMassal}
-									disabled={saving}
-									className='w-full md:w-auto neo-btn-primary bg-[#0D0D0D] text-white py-3 px-10 text-lg uppercase tracking-wider flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed'>
-									{saving ? (
-										<>
-											<svg
-												className='animate-spin h-6 w-6 text-white'
-												xmlns='http://www.w3.org/2000/svg'
-												fill='none'
-												viewBox='0 0 24 24'>
-												<circle
-													className='opacity-25'
-													cx='12'
-													cy='12'
-													r='10'
-													stroke='currentColor'
-													strokeWidth='4'></circle>
-												<path
-													className='opacity-75'
-													fill='currentColor'
-													d='M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z'></path>
-											</svg>
-											Menyimpan...
-										</>
-									) : (
-										<>
-											<svg
-												className='w-6 h-6'
-												fill='none'
-												stroke='currentColor'
-												viewBox='0 0 24 24'
-												strokeWidth={3}>
-												<path
-													strokeLinecap='round'
-													strokeLinejoin='round'
-													d='M8 7H5a2 2 0 00-2 2v9a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-3m-1 4l-3 3m0 0l-3-3m3 3V4'
-												/>
-											</svg>
-											Simpan Semua Nilai
-										</>
-									)}
-								</button>
+							<div className='neo-floating-bar bg-white'>
+								<div className='max-w-6xl mx-auto flex items-center justify-between gap-3'>
+									<div className='hidden sm:flex items-center gap-2 text-xs font-black text-[#18181B]'>
+										<span className='px-2.5 py-1 rounded-lg bg-[#EDEAE2] border border-[#18181B]'>
+											Ternilai {taskCompletionSummary?.gradedCount ?? 0}/{taskCompletionSummary?.activeTotal ?? 0}
+										</span>
+									</div>
+									<button
+										type='button'
+										onClick={handleSimpanMassal}
+										disabled={saving}
+										className='w-full sm:w-auto inline-flex items-center justify-center gap-2 bg-[#52B788] hover:bg-[#419e73] text-[#18181B] border-2 border-[#18181B] rounded-xl shadow-[3px_3px_0px_0px_#18181B] hover:-translate-x-[1px] hover:-translate-y-[1px] hover:shadow-[4px_4px_0px_0px_#18181B] active:translate-x-[1px] active:translate-y-[1px] active:shadow-none min-h-[44px] py-2.5 px-6 sm:px-8 text-xs sm:text-sm font-black uppercase tracking-wider cursor-pointer transition-all disabled:opacity-50 disabled:cursor-not-allowed'>
+										<Save className='w-4 h-4 shrink-0' strokeWidth={2.5} />
+										<span>{saving ? 'Menyimpan...' : 'Simpan Semua Nilai'}</span>
+									</button>
+								</div>
 							</div>
 						)}
 					</div>

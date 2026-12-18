@@ -17,7 +17,7 @@ import { getTimeWIB, calculateDurationMinutes, formatDurationString, getKBMStatu
 
 export default function LaporanPage() {
 	const router = useRouter();
-	const { tahunAjar, semester, buildPeriodeQuery } = useAcademic();
+	const { tahunAjar, semester, buildPeriodeQuery, isLoading: isAcademicLoading } = useAcademic();
 
 	const [activeTab, setActiveTab] = useState('absensi'); // absensi, nilai, jurnal
 	const [loading, setLoading] = useState(true);
@@ -43,6 +43,7 @@ export default function LaporanPage() {
 
 	// Load initial master data
 	useEffect(() => {
+		if (isAcademicLoading) return;
 		const fetchAll = async () => {
 			try {
 				const [resKelas, resMapel, resSiswa, resProfile] = await Promise.all([
@@ -83,7 +84,7 @@ export default function LaporanPage() {
 		};
 
 		fetchAll();
-	}, []);
+	}, [isAcademicLoading]);
 
 	// Helper functions
 	const getSiswaById = (siswaId) => siswaList.find((s) => String(s.id) === String(siswaId));
@@ -311,7 +312,7 @@ export default function LaporanPage() {
 
 	// --- FETCHING DATA ---
 	const fetchLaporan = useCallback(async () => {
-		if (!selectedKelas) return;
+		if (isAcademicLoading || !selectedKelas || !tahunAjar || !semester) return;
 		setLoadingRekap(true);
 		try {
 			if (activeTab === 'absensi') {
@@ -416,12 +417,12 @@ export default function LaporanPage() {
 		} finally {
 			setLoadingRekap(false);
 		}
-	}, [activeTab, selectedKelas, selectedMapel, bulan, tahun, processAbsensiMapel, buildPeriodeQuery]);
+	}, [isAcademicLoading, tahunAjar, semester, activeTab, selectedKelas, selectedMapel, bulan, tahun, processAbsensiMapel, buildPeriodeQuery]);
 
 	useEffect(() => {
-		if (loading) return;
+		if (loading || isAcademicLoading) return;
 		fetchLaporan();
-	}, [loading, fetchLaporan]);
+	}, [loading, isAcademicLoading, fetchLaporan]);
 
 	// --- EXPORT EXCEL ---
 	const handleExportExcel = () => {

@@ -26,47 +26,50 @@ export default function AcademicPeriodChip({ align = 'auto' }) {
 
 	const [dropdownStyle, setDropdownStyle] = useState({});
 
-	// Tentukan alignment secara otomatis agar tidak keluar batas layar
-	useEffect(() => {
-		if (isOpen && dropdownRef.current) {
-			const rect = dropdownRef.current.getBoundingClientRect();
-			const windowWidth = window.innerWidth;
-			
-			// Dropdown width in CSS is w-[260px] sm:w-[280px]
-			const maxDropdownWidth = windowWidth < 640 ? 260 : 280;
-			const actualDropdownWidth = Math.min(maxDropdownWidth, windowWidth - 24);
-			const margin = 12; // Jarak aman dari pinggir layar
-			
-			let style = {};
+	const computeDropdownStyle = () => {
+		if (!dropdownRef.current || typeof window === 'undefined') return {};
+		const rect = dropdownRef.current.getBoundingClientRect();
+		const windowWidth = window.innerWidth;
 
-			if (windowWidth < 640) {
-				// Mobile logic: Hitung offset left agar dropdown tidak tembus layar
-				let leftPos = 0; 
-				const screenRightIfAlignLeft = rect.left + actualDropdownWidth;
-				
-				if (screenRightIfAlignLeft > windowWidth - margin) {
-					// Overflow kanan
-					const overflowAmount = screenRightIfAlignLeft - (windowWidth - margin);
-					leftPos = -overflowAmount;
-					
-					// Jika geser kiri menyebabkan overflow kiri
-					if (rect.left + leftPos < margin) {
-						leftPos = -(rect.left - margin);
-					}
-				}
-				style = { left: `${leftPos}px`, right: 'auto' };
-			} else {
-				// Desktop logic
-				if (align === 'right' || rect.left + actualDropdownWidth > windowWidth - margin) {
-					style = { right: 0, left: 'auto' };
-				} else {
-					style = { left: 0, right: 'auto' };
+		// Dropdown width in CSS is w-[260px] sm:w-[280px]
+		const maxDropdownWidth = windowWidth < 640 ? 260 : 280;
+		const actualDropdownWidth = Math.min(maxDropdownWidth, windowWidth - 24);
+		const margin = 12; // Jarak aman dari pinggir layar
+
+		if (windowWidth < 640) {
+			// Mobile logic: Hitung offset left agar dropdown tidak tembus layar
+			let leftPos = 0;
+			const screenRightIfAlignLeft = rect.left + actualDropdownWidth;
+
+			if (screenRightIfAlignLeft > windowWidth - margin) {
+				// Overflow kanan
+				const overflowAmount = screenRightIfAlignLeft - (windowWidth - margin);
+				leftPos = -overflowAmount;
+
+				// Jika geser kiri menyebabkan overflow kiri
+				if (rect.left + leftPos < margin) {
+					leftPos = -(rect.left - margin);
 				}
 			}
-			
-			setDropdownStyle(style);
+			return { left: `${leftPos}px`, right: 'auto' };
 		}
-	}, [isOpen, align]);
+
+		// Desktop logic
+		if (align === 'right' || rect.left + actualDropdownWidth > windowWidth - margin) {
+			return { right: 0, left: 'auto' };
+		}
+		return { left: 0, right: 'auto' };
+	};
+
+	const handleToggleDropdown = () => {
+		setIsOpen((prev) => {
+			const next = !prev;
+			if (next) {
+				setDropdownStyle(computeDropdownStyle());
+			}
+			return next;
+		});
+	};
 
 	// Tutup dropdown saat klik atau sentuh di luar
 	useEffect(() => {
@@ -103,7 +106,7 @@ export default function AcademicPeriodChip({ align = 'auto' }) {
 		<div className="relative inline-block shrink-0" ref={dropdownRef}>
 			{/* Chip Button */}
 			<button
-				onClick={() => setIsOpen(!isOpen)}
+				onClick={handleToggleDropdown}
 				type="button"
 				className={`
 					inline-flex items-center gap-1.5 md:gap-2 border-[2px] border-[#0D0D0D] font-black uppercase tracking-wider md:tracking-widest
@@ -228,9 +231,9 @@ export default function AcademicPeriodChip({ align = 'auto' }) {
  * Render ini di setiap halaman yang perlu.
  */
 export function ArchiveBanner() {
-	const { isViewingActive, tahunAjar, semester, resetKeAktif } = useAcademic();
+	const { isViewingActive, tahunAjar, semester, resetKeAktif, isLoading } = useAcademic();
 
-	if (isViewingActive) return null;
+	if (isLoading || !tahunAjar || isViewingActive) return null;
 
 	return (
 		<div className="flex items-center justify-between gap-3 px-4 py-2.5 md:px-5 md:py-3 bg-[#F5C518] border-b-[3px] border-[#0D0D0D]">

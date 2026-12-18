@@ -5,6 +5,23 @@ import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { bankSoal } from '../data';
 
+function pickRandomItem(list) {
+	if (!Array.isArray(list) || list.length === 0) return null;
+	return list[Math.floor(Math.random() * list.length)];
+}
+
+function saveScoreToStorage(penebak, finalScore) {
+	if (!penebak) return;
+	const nameKey = penebak.nama_lengkap || penebak.nama_tim || penebak.nama;
+	const storedScores = sessionStorage.getItem('arisan_scores');
+	const scores = storedScores ? JSON.parse(storedScores) : {};
+
+	// Add new score to existing score if any
+	scores[nameKey] = (scores[nameKey] || 0) + finalScore;
+
+	sessionStorage.setItem('arisan_scores', JSON.stringify(scores));
+}
+
 // Komponen inti game — menggunakan useSearchParams, HARUS ada di dalam <Suspense>
 function TebakGambarContent() {
 	const router = useRouter();
@@ -21,46 +38,47 @@ function TebakGambarContent() {
 	const [score, setScore] = useState(0);
 
 	useEffect(() => {
-		// Load data from sessionStorage
-		const storedData = sessionStorage.getItem('arisan_game_data');
-		if (storedData) {
-			const parsed = JSON.parse(storedData);
-			setMode(parsed.mode);
-			
-			if (parsed.mode === 'individu') {
+		let cancelled = false;
+		// Load data from sessionStorage via microtask agar tidak memicu synchronous setState di effect
+		Promise.resolve().then(() => {
+			if (cancelled) return;
+			const storedData = sessionStorage.getItem('arisan_game_data');
+			if (storedData) {
+				const parsed = JSON.parse(storedData);
+				setMode(parsed.mode);
 				setPeserta(parsed.peserta);
 			} else {
-				setPeserta(parsed.peserta); // it's an array of groups
+				alert('Data peserta tidak ditemukan. Kembali ke dashboard.');
+				router.push('/game/arisan');
 			}
-		} else {
-			alert('Data peserta tidak ditemukan. Kembali ke dashboard.');
-			router.push('/game/arisan');
-		}
+		});
+		return () => {
+			cancelled = true;
+		};
 	}, [router]);
 
 	useEffect(() => {
 		let interval;
+		let endTimer;
 		if (gameState === 'playing' && timer > 0) {
 			interval = setInterval(() => {
 				setTimer(prev => prev - 1);
 			}, 1000);
 		} else if (timer === 0 && gameState === 'playing') {
-			setGameState('result');
-			saveScore(); // Save score when timer hits 0
+			endTimer = setTimeout(() => {
+				setGameState('result');
+				saveScoreToStorage(currentPenebak, score); // Save score when timer hits 0
+			}, 0);
 		}
-		return () => clearInterval(interval);
-	}, [gameState, timer]);
+		return () => {
+			if (interval) clearInterval(interval);
+			if (endTimer) clearTimeout(endTimer);
+		};
+	}, [gameState, timer, currentPenebak, score]);
 
-	const saveScore = () => {
-		if (!currentPenebak) return;
-		const nameKey = currentPenebak.nama_lengkap || currentPenebak.nama_tim || currentPenebak.nama;
-		const storedScores = sessionStorage.getItem('arisan_scores');
-		let scores = storedScores ? JSON.parse(storedScores) : {};
-		
-		// Add new score to existing score if any
-		scores[nameKey] = (scores[nameKey] || 0) + score;
-		
-		sessionStorage.setItem('arisan_scores', JSON.stringify(scores));
+	const nextSoal = () => {
+		const soalRandom = pickRandomItem(bankSoal);
+		setCurrentSoal(soalRandom);
 	};
 
 	const startGame = () => {
@@ -70,7 +88,7 @@ function TebakGambarContent() {
 		} else {
 			// Mode Individu: Pick random penebak
 			if (peserta.length === 0) return;
-			const penebakRandom = peserta[Math.floor(Math.random() * peserta.length)];
+			const penebakRandom = pickRandomItem(peserta);
 			setCurrentPenebak(penebakRandom);
 		}
 		
@@ -80,11 +98,6 @@ function TebakGambarContent() {
 		setScore(0);
 		setTimer(60);
 		setGameState('playing');
-	};
-
-	const nextSoal = () => {
-		const soalRandom = bankSoal[Math.floor(Math.random() * bankSoal.length)];
-		setCurrentSoal(soalRandom);
 	};
 
 	const handleBenar = () => {

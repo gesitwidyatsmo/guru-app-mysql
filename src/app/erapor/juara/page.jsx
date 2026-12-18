@@ -28,7 +28,7 @@ import { buildERaporExportFilename } from '@/lib/eraporPrintUtils';
 
 export default function ERaporJuaraPage() {
 	const auth = useERaporAuth();
-	const { tahunAjar, semester: academicSemester } = useAcademic();
+	const { tahunAjar, semester: academicSemester, isLoading: isAcademicLoading } = useAcademic();
 	const tahunAjaran = tahunAjar || '2026/2027';
 	const semester = academicSemester || 1;
 
@@ -45,6 +45,7 @@ export default function ERaporJuaraPage() {
 
 	// Load Master & Data Juara
 	const loadData = useCallback(async () => {
+		if (isAcademicLoading || !tahunAjaran || !semester) return;
 		try {
 			setLoading(true);
 			const [resJuara, pProfile, resEraporSettings] = await Promise.all([
@@ -93,7 +94,7 @@ export default function ERaporJuaraPage() {
 		} finally {
 			setLoading(false);
 		}
-	}, [tahunAjaran, semester]);
+	}, [isAcademicLoading, tahunAjaran, semester]);
 
 	useEffect(() => {
 		loadData();

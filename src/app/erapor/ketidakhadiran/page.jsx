@@ -27,7 +27,7 @@ import { useERaporAuth } from '@/app/erapor/ERaporLayoutClient';
 
 export default function KetidakhadiranPage() {
 	const { userRole } = useERaporAuth();
-	const { tahunAjar, semester: academicSemester } = useAcademic();
+	const { tahunAjar, semester: academicSemester, isLoading: isAcademicLoading } = useAcademic();
 	const tahunAjaran = tahunAjar || '2026/2027';
 	const semester = academicSemester || 1;
 	const isAdminOrKurikulum = ['Admin', 'Kurikulum', 'Superadmin'].includes(userRole);
@@ -100,6 +100,7 @@ export default function KetidakhadiranPage() {
 	}, []);
 
 	useEffect(() => {
+		if (isAcademicLoading || !tahunAjaran || !semester) return;
 		let cancelled = false;
 		async function loadPeriodSettings() {
 			try {
@@ -124,10 +125,10 @@ export default function KetidakhadiranPage() {
 		return () => {
 			cancelled = true;
 		};
-	}, [tahunAjaran, semester]);
+	}, [isAcademicLoading, tahunAjaran, semester]);
 
 	const fetchAttendance = useCallback(async () => {
-		if (!selectedKelasId) return;
+		if (isAcademicLoading || !selectedKelasId || !tahunAjaran || !semester) return;
 		try {
 			setLoading(true);
 			const url = `/api/erapor/ketidakhadiran?kelas_id=${selectedKelasId}&semester=${semester}&tahun_ajaran=${encodeURIComponent(tahunAjaran)}`;
@@ -157,10 +158,10 @@ export default function KetidakhadiranPage() {
 		} finally {
 			setLoading(false);
 		}
-	}, [selectedKelasId, semester, tahunAjaran]);
+	}, [isAcademicLoading, selectedKelasId, semester, tahunAjaran]);
 
 	const fetchLockStatus = useCallback(async () => {
-		if (!selectedKelasId) return;
+		if (isAcademicLoading || !selectedKelasId || !tahunAjaran || !semester) return;
 		try {
 			const res = await fetch(
 				`/api/erapor/lock-kelas?kelas_id=${selectedKelasId}&tahun_ajaran=${encodeURIComponent(tahunAjaran)}&semester=${semester}`,
@@ -179,7 +180,7 @@ export default function KetidakhadiranPage() {
 		} catch (err) {
 			console.error('Error fetching lock status:', err);
 		}
-	}, [selectedKelasId, tahunAjaran, semester]);
+	}, [isAcademicLoading, selectedKelasId, tahunAjaran, semester]);
 
 	useEffect(() => {
 		fetchAttendance();

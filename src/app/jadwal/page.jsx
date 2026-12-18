@@ -28,7 +28,7 @@ const brutalSwal = Swal.mixin({
 export default function JadwalPage() {
 
 	// Academic context
-	const { tahunAjar, tahunAjarAktif, buildPeriodeQuery } = useAcademic();
+	const { tahunAjar, tahunAjarAktif, buildPeriodeQuery, isLoading: isAcademicLoading } = useAcademic();
 	const activeTahunAjar = tahunAjar || tahunAjarAktif || '2026/2027';
 	const isViewingActiveYear = !tahunAjarAktif || activeTahunAjar === tahunAjarAktif;
 
@@ -44,6 +44,7 @@ export default function JadwalPage() {
 	const [editData, setEditData] = useState(null);
 
 	const fetchJadwal = useCallback(async () => {
+		if (isAcademicLoading) return;
 		setLoading(true);
 		try {
 			const authRes = await fetch('/api/auth/me', { cache: 'no-store' });
@@ -73,7 +74,7 @@ export default function JadwalPage() {
 		} finally {
 			setLoading(false);
 		}
-	}, [buildPeriodeQuery]);
+	}, [isAcademicLoading, buildPeriodeQuery]);
 
 	// Init
 	useEffect(() => {

@@ -10,7 +10,7 @@ import AcademicPeriodChip, { ArchiveBanner } from '@/app/components/AcademicPeri
 
 export default function ManajemenGrupPage() {
 	const router = useRouter();
-	const { tahunAjar, semester, tahunAjarAktif, semesterAktif, buildPeriodeQuery } = useAcademic();
+	const { tahunAjar, semester, tahunAjarAktif, semesterAktif, buildPeriodeQuery, isLoading: isAcademicLoading } = useAcademic();
 
 	const [data, setData] = useState([]);
 	const [loading, setLoading] = useState(true);
@@ -18,6 +18,7 @@ export default function ManajemenGrupPage() {
 	const [search, setSearch] = useState('');
 
 	const fetchGrup = useCallback(() => {
+		if (isAcademicLoading || !tahunAjar || !semester) return;
 		fetch(`/api/grup?${buildPeriodeQuery()}`, { cache: 'no-store' })
 			.then((res) => res.json())
 			.then((json) => {
@@ -30,7 +31,7 @@ export default function ManajemenGrupPage() {
 				setLoading(false);
 				setLoadingPage(false);
 			});
-	}, [buildPeriodeQuery]);
+	}, [isAcademicLoading, tahunAjar, semester, buildPeriodeQuery]);
 
 	useEffect(() => {
 		fetchGrup();

@@ -14,25 +14,17 @@ const WARNA_OPTIONS = [
 const getWarna = (key) => WARNA_OPTIONS.find((w) => w.key === key) || WARNA_OPTIONS[0];
 
 export default function CatatanEditor({ catatan, onClose, onSave, isSaving }) {
-  const [form, setForm] = useState({ judul: '', isi: '', warna: 'cream' });
+  const [form, setForm] = useState(() => ({
+    judul: catatan?.judul || '',
+    isi: catatan?.isi || '',
+    warna: catatan?.warna || 'cream',
+  }));
   const [fotoFile, setFotoFile] = useState(null);
-  const [fotoPreview, setFotoPreview] = useState(null);
+  const [fotoPreview, setFotoPreview] = useState(() => catatan?.foto_url || null);
   const [hapusFoto, setHapusFoto] = useState(false);
   const [showPalette, setShowPalette] = useState(false);
   const fileInputRef = useRef(null);
   const textareaRef = useRef(null);
-
-  useEffect(() => {
-    if (catatan) {
-      setForm({ judul: catatan.judul || '', isi: catatan.isi || '', warna: catatan.warna || 'cream' });
-      setFotoPreview(catatan.foto_url || null);
-    } else {
-      setForm({ judul: '', isi: '', warna: 'cream' });
-      setFotoPreview(null);
-    }
-    setFotoFile(null);
-    setHapusFoto(false);
-  }, [catatan]);
 
   useEffect(() => {
     if (textareaRef.current) {

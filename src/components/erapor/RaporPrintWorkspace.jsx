@@ -340,7 +340,7 @@ export default function RaporPrintWorkspace({
 	readOnlyPrintStatus = false,
 }) {
 	const isKurikulumMode = mode === 'kurikulum';
-	const { tahunAjar, semester: academicSemester } = useAcademic();
+	const { tahunAjar, semester: academicSemester, isLoading: isAcademicLoading } = useAcademic();
 	const tahunAjaran = tahunAjar || '2026/2027';
 	const semester = academicSemester || 1;
 
@@ -491,7 +491,7 @@ export default function RaporPrintWorkspace({
 	}, [isKurikulumMode]);
 
 	const fetchRaporData = useCallback(async () => {
-		if (!selectedKelasId) return;
+		if (isAcademicLoading || !selectedKelasId || !tahunAjaran || !semester) return;
 		try {
 			setLoading(true);
 			setErrorMsg('');
@@ -528,14 +528,14 @@ export default function RaporPrintWorkspace({
 		} finally {
 			setLoading(false);
 		}
-	}, [selectedKelasId, semester, tahunAjaran]);
+	}, [isAcademicLoading, selectedKelasId, semester, tahunAjaran]);
 
 	useEffect(() => {
 		fetchRaporData();
 	}, [fetchRaporData]);
 
 	const fetchClassPrintStatus = useCallback(async () => {
-		if (!showPrintStatus || !selectedKelasId || isSimulationMode) {
+		if (isAcademicLoading || !showPrintStatus || !selectedKelasId || isSimulationMode || !tahunAjaran || !semester) {
 			setClassPrintStatus(null);
 			return;
 		}
@@ -553,7 +553,7 @@ export default function RaporPrintWorkspace({
 		} catch {
 			// silent fallback
 		}
-	}, [showPrintStatus, selectedKelasId, tahunAjaran, semester, isSimulationMode]);
+	}, [isAcademicLoading, showPrintStatus, selectedKelasId, tahunAjaran, semester, isSimulationMode]);
 
 	useEffect(() => {
 		fetchClassPrintStatus();

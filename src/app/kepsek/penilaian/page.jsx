@@ -49,7 +49,7 @@ export const getKategoriBadgeStyle = (kat) => {
 };
 
 export default function KepsekPenilaianPage() {
-	const { tahunAjar, semester, tahunAjarAktif, semesterAktif } = useAcademic();
+	const { tahunAjar, semester, tahunAjarAktif, semesterAktif, isLoading: isAcademicLoading } = useAcademic();
 	const [tasks, setTasks] = useState([]);
 	const [kelasList, setKelasList] = useState([]);
 	const [mapelList, setMapelList] = useState([]);
@@ -71,7 +71,7 @@ export default function KepsekPenilaianPage() {
 	const itemsPerPage = 10;
 
 	useEffect(() => {
-		if (!tahunAjar || !semester) return;
+		if (isAcademicLoading || !tahunAjar || !semester) return;
 		const fetchPenilaianData = async () => {
 			try {
 				setLoading(true);
@@ -115,7 +115,7 @@ export default function KepsekPenilaianPage() {
 		};
 
 		fetchPenilaianData();
-	}, [tahunAjar, semester]);
+	}, [isAcademicLoading, tahunAjar, semester]);
 
 	// Peta KKTP/KKM berdasarkan nama mapel dan tingkat kelas
 	const kktpMap = useMemo(() => {

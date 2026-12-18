@@ -13,7 +13,7 @@ export default function RiwayatNilaiPage() {
 	const params = useParams();
 	const router = useRouter();
 	const { id } = params;
-	const { tahunAjar, semester, buildPeriodeQuery } = useAcademic();
+	const { tahunAjar, semester, buildPeriodeQuery, isLoading: isAcademicLoading } = useAcademic();
 
 	const [namaKelas, setNamaKelas] = useState('');
 	const [mapelList, setMapelList] = useState([]);
@@ -28,6 +28,7 @@ export default function RiwayatNilaiPage() {
 
 	// Fetch kelas dan mapel
 	useEffect(() => {
+		if (!id || isAcademicLoading || !tahunAjar || !semester) return;
 		const fetchData = async () => {
 			try {
 				const supabase = createClient();
@@ -48,11 +49,11 @@ export default function RiwayatNilaiPage() {
 		};
 
 		fetchData();
-	}, [id]);
+	}, [id, isAcademicLoading, tahunAjar, semester, buildPeriodeQuery]);
 
 	// Fetch tugas berdasarkan filter
 	const fetchTugas = useCallback(async () => {
-		if (!namaKelas) return;
+		if (isAcademicLoading || !namaKelas || !tahunAjar || !semester) return;
 		setLoading(true);
 		try {
 			const supabase = createClient();
@@ -90,7 +91,7 @@ export default function RiwayatNilaiPage() {
 		} finally {
 			setLoading(false);
 		}
-	}, [namaKelas, selectedMapel, currentMonth, currentYear, tahunAjar, semester]);
+	}, [isAcademicLoading, namaKelas, selectedMapel, currentMonth, currentYear, tahunAjar, semester]);
 
 	useEffect(() => {
 		fetchTugas();

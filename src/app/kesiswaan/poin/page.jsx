@@ -37,7 +37,7 @@ const DEFAULT_PRESET_PRESTASI = [
 ];
 
 export default function KesiswaanPoinPage() {
-	const { buildPeriodeQuery, tahunAjar, semester, isViewingActive } = useAcademic();
+	const { buildPeriodeQuery, tahunAjar, semester, isViewingActive, isLoading: isAcademicLoading } = useAcademic();
 
 	// Data States
 	const [poinList, setPoinList] = useState([]);
@@ -84,6 +84,7 @@ export default function KesiswaanPoinPage() {
 
 	// Fetch Data Utama
 	const fetchData = useCallback(async () => {
+		if (isAcademicLoading || !tahunAjar || !semester) return;
 		try {
 			setLoading(true);
 			const periodeQuery = buildPeriodeQuery();
@@ -122,7 +123,7 @@ export default function KesiswaanPoinPage() {
 		} finally {
 			setLoading(false);
 		}
-	}, [buildPeriodeQuery]);
+	}, [isAcademicLoading, tahunAjar, semester, buildPeriodeQuery]);
 
 	useEffect(() => {
 		fetchData();

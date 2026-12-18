@@ -33,7 +33,7 @@ const EKSKUL_PRESETS = [
 
 export default function EkstrakurikulerPage() {
 	const { userRole, isWaliKelas, isPrivileged } = useERaporAuth();
-	const { tahunAjar, semester: academicSemester } = useAcademic();
+	const { tahunAjar, semester: academicSemester, isLoading: isAcademicLoading } = useAcademic();
 	const tahunAjaran = tahunAjar || '2026/2027';
 	const semester = academicSemester || 1;
 	const isAdminOrKurikulum = ['Admin', 'Kurikulum', 'Superadmin'].includes(userRole);
@@ -130,7 +130,7 @@ export default function EkstrakurikulerPage() {
 	}, []);
 
 	const fetchEkskul = useCallback(async () => {
-		if (!selectedKelasId) return;
+		if (isAcademicLoading || !selectedKelasId || !tahunAjaran || !semester) return;
 		try {
 			setLoading(true);
 			const url = `/api/erapor/ekstrakurikuler?kelas_id=${selectedKelasId}&semester=${semester}&tahun_ajaran=${encodeURIComponent(tahunAjaran)}`;
@@ -195,7 +195,7 @@ export default function EkstrakurikulerPage() {
 		} finally {
 			setLoading(false);
 		}
-	}, [selectedKelasId, semester, tahunAjaran, currentTingkat]);
+	}, [isAcademicLoading, selectedKelasId, semester, tahunAjaran, currentTingkat]);
 
 	useEffect(() => {
 		fetchEkskul();

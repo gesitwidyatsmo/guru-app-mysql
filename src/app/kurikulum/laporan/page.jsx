@@ -14,7 +14,7 @@ import { buildCategorizedAssignments, calculateStudentGradesList, isNonAcademicT
 import { createClient } from '@/utils/supabase/client';
 
 export default function KurikulumLaporanPage() {
-	const { tahunAjar, semester, tahunAjarAktif, semesterAktif } = useAcademic();
+	const { tahunAjar, semester, tahunAjarAktif, semesterAktif, isLoading: isAcademicLoading } = useAcademic();
 	const activeTahunAjar = tahunAjar || tahunAjarAktif || '2026/2027';
 	const activeSemester = parseInt(semester || semesterAktif || 1, 10);
 	const [activeTab, setActiveTab] = useState('absensi'); // 'absensi' | 'nilai' | 'jurnal'
@@ -69,7 +69,7 @@ export default function KurikulumLaporanPage() {
 
 	// Fetch Rekap Data whenever selectedKelas, selectedMapel, activeTab, or periode changes
 	useEffect(() => {
-		if (!selectedKelas || !activeTahunAjar || !activeSemester) return;
+		if (isAcademicLoading || !selectedKelas || !activeTahunAjar || !activeSemester) return;
 
 		const fetchRekap = async () => {
 			try {
@@ -223,7 +223,7 @@ export default function KurikulumLaporanPage() {
 		};
 
 		fetchRekap();
-	}, [selectedKelas, selectedMapel, activeTab, activeTahunAjar, activeSemester]);
+	}, [isAcademicLoading, selectedKelas, selectedMapel, activeTab, activeTahunAjar, activeSemester]);
 
 	// Cetak PDF Laporan
 	const handlePrintPDF = () => {

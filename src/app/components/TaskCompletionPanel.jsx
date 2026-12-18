@@ -1,6 +1,13 @@
 'use client';
 
 import { useState } from 'react';
+import {
+	CheckCircle2,
+	ChevronDown,
+	ChevronUp,
+	Eraser,
+	Users,
+} from 'lucide-react';
 
 /**
  * Panel ringkasan ketuntasan tugas untuk siswa aktif:
@@ -32,20 +39,21 @@ export default function TaskCompletionPanel({
 	const isOpen = expanded;
 
 	return (
-		<div className={`border-4 border-[#0D0D0D] bg-white shadow-[5px_5px_0px_0px_#0D0D0D] overflow-hidden ${className}`}>
+		<div className={`border-2 border-[#18181B] rounded-2xl bg-white shadow-[3px_3px_0px_0px_#18181B] overflow-hidden ${className}`}>
 			{/* Header Ringkasan */}
-			<div className='bg-[#FFF5F0] px-4 py-3 border-b-2 border-[#0D0D0D] flex flex-wrap items-center justify-between gap-2'>
-				<div className='flex flex-wrap items-center gap-2 min-w-0'>
-					<span className='font-black text-xs sm:text-sm uppercase tracking-wider text-[#0D0D0D]'>
-						Monitor Siswa{taskTitle ? `: ${taskTitle}` : ''}
+			<div className='bg-[#EDEAE2] px-4 py-3 border-b-2 border-[#18181B] flex flex-wrap items-center justify-between gap-2.5'>
+				<div className='flex flex-wrap items-center gap-1.5 sm:gap-2 min-w-0'>
+					<span className='font-black text-xs sm:text-sm text-[#18181B] inline-flex items-center gap-1.5 mr-1'>
+						<Users className='w-4 h-4 shrink-0' strokeWidth={2.5} />
+						<span className='truncate'>Monitor Siswa{taskTitle ? `: ${taskTitle}` : ''}</span>
 					</span>
-					<span className={`px-2 py-0.5 text-[11px] font-black border-2 border-[#0D0D0D] ${unscoredCount === 0 ? 'bg-[#A3E635] text-[#0D0D0D]' : 'bg-white text-[#0D0D0D]'}`}>
+					<span className={`px-2 py-0.5 rounded-lg text-[11px] font-black border border-[#18181B] text-[#18181B] ${unscoredCount === 0 ? 'bg-[#52B788]' : 'bg-white'}`}>
 						Ternilai {gradedCount}/{activeTotal}
 					</span>
-					<span className={`px-2 py-0.5 text-[11px] font-black border-2 border-[#0D0D0D] ${unscoredCount > 0 ? 'bg-[#F5C518] text-[#0D0D0D]' : 'bg-gray-100 text-gray-600'}`}>
-						Belum Dinilai: {unscoredCount}
+					<span className={`px-2 py-0.5 rounded-lg text-[11px] font-black border border-[#18181B] text-[#18181B] ${unscoredCount > 0 ? 'bg-[#F2CC8F]' : 'bg-[#F6F4EF] opacity-75'}`}>
+						Belum: {unscoredCount}
 					</span>
-					<span className={`px-2 py-0.5 text-[11px] font-black border-2 border-[#0D0D0D] ${belowKkmCount > 0 ? 'bg-[#E8451A] text-white' : 'bg-[#00A693] text-white'}`}>
+					<span className={`px-2 py-0.5 rounded-lg text-[11px] font-black border border-[#18181B] text-[#18181B] ${belowKkmCount > 0 ? 'bg-[#E07A5F]' : 'bg-[#52B788]'}`}>
 						&lt; KKM ({kkm}): {belowKkmCount}
 					</span>
 				</div>
@@ -55,33 +63,34 @@ export default function TaskCompletionPanel({
 						<button
 							type='button'
 							onClick={onFillEmptyZero}
-							className='px-2.5 py-1 bg-white hover:bg-[#F5C518] text-[#0D0D0D] font-black text-[11px] uppercase border-2 border-[#0D0D0D] shadow-[2px_2px_0px_0px_#0D0D0D] transition-all cursor-pointer'>
-							0️⃣ Isi Kosong = 0
+							className='px-2.5 py-1.5 min-h-[36px] bg-white hover:bg-[#F2CC8F] text-[#18181B] font-black text-[11px] uppercase border-2 border-[#18181B] rounded-xl shadow-[2px_2px_0px_0px_#18181B] transition-all cursor-pointer inline-flex items-center gap-1'>
+							<Eraser className='w-3.5 h-3.5' strokeWidth={2.5} />
+							<span>Kosong = 0</span>
 						</button>
 					)}
 					<button
 						type='button'
 						onClick={() => setExpanded((prev) => !prev)}
-						className='px-2.5 py-1 bg-[#0D0D0D] text-white font-black text-[11px] uppercase border-2 border-[#0D0D0D] hover:bg-gray-800 transition-colors cursor-pointer'>
-						{isOpen ? 'Tutup Rincian ▲' : 'Lihat Nama ▼'}
+						className='px-3 py-1.5 min-h-[36px] bg-[#18181B] hover:bg-[#18181B]/85 text-white font-black text-[11px] uppercase border-2 border-[#18181B] rounded-xl transition-colors cursor-pointer inline-flex items-center gap-1'>
+						<span>{isOpen ? 'Tutup' : 'Lihat Nama'}</span>
+						{isOpen ? <ChevronUp className='w-3.5 h-3.5' strokeWidth={2.5} /> : <ChevronDown className='w-3.5 h-3.5' strokeWidth={2.5} />}
 					</button>
 				</div>
 			</div>
 
 			{/* Isi 2 Kolom: Belum Dinilai & Di Bawah KKM */}
 			{isOpen && (
-				<div className='grid grid-cols-1 md:grid-cols-2 divide-y-2 md:divide-y-0 md:divide-x-2 divide-[#0D0D0D]'>
+				<div className='grid grid-cols-1 md:grid-cols-2 divide-y-2 md:divide-y-0 md:divide-x-2 divide-[#18181B]'>
 					{/* Kolom Belum Dinilai */}
 					<div className='p-3.5 bg-white space-y-2'>
-						<div className='flex items-center justify-between'>
-							<h3 className='text-xs font-black uppercase tracking-wider text-[#0D0D0D] flex items-center gap-1.5'>
-								<span className='inline-block w-2.5 h-2.5 bg-[#F5C518] border border-[#0D0D0D]'></span>
-								<span>Belum Dinilai ({unscoredCount} Siswa)</span>
-							</h3>
-						</div>
+						<h3 className='text-xs font-black uppercase tracking-wider text-[#18181B] flex items-center gap-1.5'>
+							<span className='inline-block w-2.5 h-2.5 rounded-sm bg-[#F2CC8F] border border-[#18181B]' />
+							<span>Belum Dinilai ({unscoredCount} Siswa)</span>
+						</h3>
 						{unscoredStudents.length === 0 ? (
-							<p className='text-xs font-bold text-[#00A693] bg-[#00A693]/10 border-2 border-[#00A693] px-3 py-2'>
-								✓ Semua siswa aktif sudah memiliki nilai.
+							<p className='text-xs font-bold text-[#2D7A58] bg-[#EAF7F0] border-2 border-[#52B788] rounded-xl px-3 py-2 inline-flex items-center gap-1.5 w-full'>
+								<CheckCircle2 className='w-4 h-4 shrink-0' strokeWidth={2.5} />
+								<span>Semua siswa aktif sudah memiliki nilai.</span>
 							</p>
 						) : (
 							<div className='flex flex-wrap gap-1.5 max-h-40 overflow-y-auto pr-1'>
@@ -92,8 +101,8 @@ export default function TaskCompletionPanel({
 										disabled={!onSelectStudent}
 										onClick={() => onSelectStudent && onSelectStudent(s)}
 										title={onSelectStudent ? `Klik untuk input/cari ${s.nama_lengkap}` : s.nama_lengkap}
-										className={`px-2 py-1 text-[11px] font-bold border-2 border-[#0D0D0D] bg-[#FEF08A] text-[#0D0D0D] text-left ${
-											onSelectStudent ? 'hover:bg-[#F5C518] shadow-[1px_1px_0px_0px_#0D0D0D] cursor-pointer' : 'cursor-default'
+										className={`px-2.5 py-1 text-[11px] font-bold border border-[#18181B] rounded-lg bg-[#FBF5E6] text-[#18181B] text-left ${
+											onSelectStudent ? 'hover:bg-[#F2CC8F] shadow-[1px_1px_0px_0px_#18181B] cursor-pointer' : 'cursor-default'
 										}`}>
 										{s.nama_lengkap}
 									</button>
@@ -104,15 +113,14 @@ export default function TaskCompletionPanel({
 
 					{/* Kolom Masih Di Bawah KKM */}
 					<div className='p-3.5 bg-white space-y-2'>
-						<div className='flex items-center justify-between'>
-							<h3 className='text-xs font-black uppercase tracking-wider text-[#0D0D0D] flex items-center gap-1.5'>
-								<span className='inline-block w-2.5 h-2.5 bg-[#E8451A] border border-[#0D0D0D]'></span>
-								<span>Di Bawah KKM &lt; {kkm} ({belowKkmCount} Siswa)</span>
-							</h3>
-						</div>
+						<h3 className='text-xs font-black uppercase tracking-wider text-[#18181B] flex items-center gap-1.5'>
+							<span className='inline-block w-2.5 h-2.5 rounded-sm bg-[#E07A5F] border border-[#18181B]' />
+							<span>Di Bawah KKM &lt; {kkm} ({belowKkmCount} Siswa)</span>
+						</h3>
 						{belowKkmStudents.length === 0 ? (
-							<p className='text-xs font-bold text-[#00A693] bg-[#00A693]/10 border-2 border-[#00A693] px-3 py-2'>
-								✓ Tidak ada siswa aktif di bawah KKM ({kkm}).
+							<p className='text-xs font-bold text-[#2D7A58] bg-[#EAF7F0] border-2 border-[#52B788] rounded-xl px-3 py-2 inline-flex items-center gap-1.5 w-full'>
+								<CheckCircle2 className='w-4 h-4 shrink-0' strokeWidth={2.5} />
+								<span>Tidak ada siswa aktif di bawah KKM ({kkm}).</span>
 							</p>
 						) : (
 							<div className='flex flex-wrap gap-1.5 max-h-40 overflow-y-auto pr-1'>
@@ -123,11 +131,11 @@ export default function TaskCompletionPanel({
 										disabled={!onSelectStudent}
 										onClick={() => onSelectStudent && onSelectStudent(s)}
 										title={onSelectStudent ? `Klik untuk perbaiki nilai ${s.nama_lengkap}` : s.nama_lengkap}
-										className={`inline-flex items-center gap-1.5 px-2 py-1 text-[11px] font-bold border-2 border-[#0D0D0D] bg-rose-50 text-[#0D0D0D] text-left ${
-											onSelectStudent ? 'hover:bg-rose-200 shadow-[1px_1px_0px_0px_#0D0D0D] cursor-pointer' : 'cursor-default'
+										className={`inline-flex items-center gap-1.5 px-2.5 py-1 text-[11px] font-bold border border-[#18181B] rounded-lg bg-[#FBEAE4] text-[#18181B] text-left ${
+											onSelectStudent ? 'hover:bg-[#E07A5F]/45 shadow-[1px_1px_0px_0px_#18181B] cursor-pointer' : 'cursor-default'
 										}`}>
 										<span>{s.nama_lengkap}</span>
-										<span className='px-1.5 py-0.2 bg-[#E8451A] text-white text-[10px] font-black border border-[#0D0D0D]'>
+										<span className='px-1.5 py-0.2 rounded bg-[#E07A5F] text-[#18181B] text-[10px] font-black border border-[#18181B]'>
 											{s.nilai}
 										</span>
 									</button>

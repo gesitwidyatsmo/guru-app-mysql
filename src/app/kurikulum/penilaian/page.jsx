@@ -25,7 +25,7 @@ import {
 import { DEFAULT_KKTP_BY_TINGKAT, extractTingkatRoman } from '@/utils/erapor';
 
 export default function KurikulumPenilaianPage() {
-	const { tahunAjar, semester, tahunAjarAktif, semesterAktif } = useAcademic();
+	const { tahunAjar, semester, tahunAjarAktif, semesterAktif, isLoading: isAcademicLoading } = useAcademic();
 	const [tasks, setTasks] = useState([]);
 	const [kelasList, setKelasList] = useState([]);
 	const [mapelList, setMapelList] = useState([]);
@@ -44,7 +44,7 @@ export default function KurikulumPenilaianPage() {
 	const [boyongAudit, setBoyongAudit] = useState({ open: false, loading: false, cleaning: false, items: [], zeroScoreRows: 0 });
 
 	useEffect(() => {
-		if (!tahunAjar || !semester) return;
+		if (isAcademicLoading || !tahunAjar || !semester) return;
 		const fetchPenilaianData = async () => {
 			try {
 				setLoading(true);
@@ -92,7 +92,7 @@ export default function KurikulumPenilaianPage() {
 		};
 
 		fetchPenilaianData();
-	}, [tahunAjar, semester]);
+	}, [isAcademicLoading, tahunAjar, semester]);
 
 	// Peta KKTP dinamis berdasarkan mapel + tingkat kelas
 	const kktpMap = useMemo(() => {

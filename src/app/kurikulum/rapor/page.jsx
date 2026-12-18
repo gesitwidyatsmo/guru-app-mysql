@@ -50,7 +50,7 @@ import { useTitimangsaSettings } from '@/hooks/useTitimangsaSettings';
 import * as XLSX from 'xlsx';
 
 export default function KurikulumRaporManagementPage() {
-	const { tahunAjar, semester: academicSemester } = useAcademic();
+	const { tahunAjar, semester: academicSemester, isLoading: isAcademicLoading } = useAcademic();
 	const tahunAjaran = tahunAjar || '2026/2027';
 	const semester = academicSemester || 1;
 
@@ -144,6 +144,7 @@ export default function KurikulumRaporManagementPage() {
 	const [juaraSearchQuery, setJuaraSearchQuery] = useState('');
 
 	const fetchJuaraData = useCallback(async () => {
+		if (isAcademicLoading || !tahunAjaran || !semester) return;
 		try {
 			setLoadingJuara(true);
 			const res = await fetch(`/api/erapor/juara?tahun_ajaran=${encodeURIComponent(tahunAjaran)}&semester=${semester}`);
@@ -163,7 +164,7 @@ export default function KurikulumRaporManagementPage() {
 		} finally {
 			setLoadingJuara(false);
 		}
-	}, [tahunAjaran, semester, selectedJuaraKelas]);
+	}, [isAcademicLoading, tahunAjaran, semester, selectedJuaraKelas]);
 
 	useEffect(() => {
 		if (activeTab === 'juara_piagam') {
@@ -524,6 +525,7 @@ export default function KurikulumRaporManagementPage() {
 	}, [refreshSettings, showToast]);
 
 	const fetchLocksByPeriode = useCallback(async () => {
+		if (isAcademicLoading || !tahunAjaran || !semester) return;
 		try {
 			const resLocks = await fetch(`/api/erapor/lock-kelas?tahun_ajaran=${encodeURIComponent(tahunAjaran)}&semester=${semester}`);
 			if (resLocks.ok) {
@@ -540,7 +542,7 @@ export default function KurikulumRaporManagementPage() {
 			console.error('Error fetching lock status:', err);
 			showToast('Gagal memuat status kunci rombel.', 'error');
 		}
-	}, [tahunAjaran, semester, setIsLockedGlobal, showToast]);
+	}, [isAcademicLoading, tahunAjaran, semester, setIsLockedGlobal, showToast]);
 
 	useEffect(() => {
 		fetchLocksByPeriode();
@@ -940,7 +942,7 @@ export default function KurikulumRaporManagementPage() {
 
 	// Fetch Data Pleno Kenaikan Kelas
 	const fetchPlenoData = useCallback(async () => {
-		if (!selectedPlenoKelasId) return;
+		if (isAcademicLoading || !selectedPlenoKelasId || !tahunAjaran) return;
 		try {
 			setLoadingPleno(true);
 			const res = await fetch(`/api/erapor/pleno?kelas_id=${selectedPlenoKelasId}&tahun_ajaran=${encodeURIComponent(tahunAjaran)}`);
@@ -965,7 +967,7 @@ export default function KurikulumRaporManagementPage() {
 		} finally {
 			setLoadingPleno(false);
 		}
-	}, [selectedPlenoKelasId, tahunAjaran]);
+	}, [isAcademicLoading, selectedPlenoKelasId, tahunAjaran]);
 
 	useEffect(() => {
 		if (activeTab === 'pleno') {

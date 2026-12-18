@@ -25,7 +25,7 @@ const brutalSwal = Swal.mixin({
 
 export default function CreateGroupPage() {
 	const router = useRouter();
-	const { tahunAjar, semester } = useAcademic();
+	const { tahunAjar, semester, isLoading: isAcademicLoading } = useAcademic();
 
 	// State Form
 	const [form, setForm] = useState({
@@ -55,6 +55,7 @@ export default function CreateGroupPage() {
 
 	// 1. Fetch Data Awal (Hanya Kelas & Mapel yang diampu oleh guru)
 	useEffect(() => {
+		if (isAcademicLoading) return;
 		const fetchInitial = async () => {
 			try {
 				// Ambil kelas yang diizinkan untuk guru yang sedang login (/api/kelas otomatis memfilter role & userId)
@@ -91,11 +92,11 @@ export default function CreateGroupPage() {
 			}
 		};
 		fetchInitial();
-	}, []);
+	}, [isAcademicLoading]);
 
 	// 2. Fetch Mapel spesifik saat Kelas dipilih
 	useEffect(() => {
-		if (!form.kelas) {
+		if (isAcademicLoading || !form.kelas) {
 			return;
 		}
 
@@ -127,11 +128,11 @@ export default function CreateGroupPage() {
 		};
 
 		fetchMapelForKelas();
-	}, [form.kelas]);
+	}, [isAcademicLoading, form.kelas]);
 
 	// 3. Fetch Siswa & Riwayat Nilai saat Kelas atau Mapel Berubah
 	useEffect(() => {
-		if (!form.kelas) {
+		if (isAcademicLoading || !form.kelas) {
 			setSiswaList([]);
 			setExcludedSiswaIds([]);
 			return;

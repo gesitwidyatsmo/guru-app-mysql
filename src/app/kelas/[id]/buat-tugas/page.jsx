@@ -36,7 +36,7 @@ export default function BuatTugasKelasPage() {
 	const params = useParams();
 	const classId = params.id;
 	const router = useRouter();
-	const { tahunAjar, semester, tahunAjarAktif, semesterAktif, buildPeriodeQuery, isViewingActive } = useAcademic();
+	const { tahunAjar, semester, tahunAjarAktif, semesterAktif, buildPeriodeQuery, isViewingActive, isLoading: isAcademicLoading } = useAcademic();
 
 	// State Data Master
 	const [kelasList, setKelasList] = useState([]);
@@ -75,6 +75,7 @@ export default function BuatTugasKelasPage() {
 
 	// --- 1. Fetch Data Awal (Kelas, Mapel, Siswa, User) secara paralel ---
 	useEffect(() => {
+		if (isAcademicLoading || !tahunAjar || !semester) return;
 		const fetchAll = async () => {
 			try {
 				const supabase = createClient();
@@ -105,7 +106,7 @@ export default function BuatTugasKelasPage() {
 				setSiswaList(dataSiswa || []);
 
 				if (dataMapel && dataMapel.length > 0) {
-					setSelectedMapel(dataMapel[0].mapel || dataMapel[0].nama_mapel);
+					setSelectedMapel((prev) => prev || (dataMapel[0].mapel || dataMapel[0].nama_mapel));
 				}
 			} catch (err) {
 				console.error(err);
@@ -114,7 +115,7 @@ export default function BuatTugasKelasPage() {
 			}
 		};
 		if (classId) fetchAll();
-	}, [classId]);
+	}, [classId, isAcademicLoading, tahunAjar, semester, buildPeriodeQuery]);
 
 	const siswaKelasIni = useMemo(
 		() => siswaList.filter((s) => s.kelas === selectedKelas),
@@ -123,7 +124,7 @@ export default function BuatTugasKelasPage() {
 
 	// --- 1b. Fetch Master KKTP & Status Kunci E-Rapor untuk periode aktif ---
 	useEffect(() => {
-		if (!tahunAjar || !semester) return;
+		if (isAcademicLoading || !tahunAjar || !semester) return;
 		let cancelled = false;
 		const fetchMeta = async () => {
 			try {
@@ -150,7 +151,7 @@ export default function BuatTugasKelasPage() {
 		return () => {
 			cancelled = true;
 		};
-	}, [tahunAjar, semester]);
+	}, [isAcademicLoading, tahunAjar, semester]);
 
 	const kktpMap = useMemo(() => buildKktpLookup(kktpList), [kktpList]);
 	const activeKkm = useMemo(
@@ -184,7 +185,7 @@ export default function BuatTugasKelasPage() {
 
 	// --- 2a. Reset ke mode "Tugas Baru" hanya saat Filter Kelas/Mapel/Periode Berubah ---
 	useEffect(() => {
-		if (!selectedKelas || !selectedMapel) return;
+		if (isAcademicLoading || !selectedKelas || !selectedMapel) return;
 
 		setSelectedTugasId('');
 		setJudul('');
@@ -199,11 +200,11 @@ export default function BuatTugasKelasPage() {
 		setInitialSiswaIds([]);
 		setTanggal(getTodayDateString());
 		setSearchSiswa('');
-	}, [selectedKelas, selectedMapel, tahunAjar, semester]);
+	}, [isAcademicLoading, selectedKelas, selectedMapel, tahunAjar, semester]);
 
 	// --- 2b. Fetch Daftar Tugas saat Filter atau Data Berubah ---
 	useEffect(() => {
-		if (!selectedKelas || !selectedMapel) return;
+		if (isAcademicLoading || !selectedKelas || !selectedMapel || !tahunAjar || !semester) return;
 		let cancelled = false;
 
 		const fetchTugas = async () => {
@@ -234,7 +235,7 @@ export default function BuatTugasKelasPage() {
 		return () => {
 			cancelled = true;
 		};
-	}, [selectedKelas, selectedMapel, tahunAjar, semester, refreshTrigger, siswaList.length, kktpMap, userRole, currentUserId]);
+	}, [isAcademicLoading, selectedKelas, selectedMapel, tahunAjar, semester, refreshTrigger, siswaList.length, kktpMap, userRole, currentUserId]);
 
 	// --- 3. Load Nilai Detail saat Tugas Dipilih ---
 	useEffect(() => {

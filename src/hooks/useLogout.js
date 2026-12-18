@@ -22,6 +22,9 @@ export const useLogout = () => {
 				if (res.ok) {
 					localStorage.clear();
 					sessionStorage.clear();
+					if (typeof window !== 'undefined') {
+						window.dispatchEvent(new Event('guruapp:logout'));
+					}
 					router.push('/login');
 				} else {
 					Swal.fire('Gagal', 'Terjadi kesalahan saat logout', 'error');

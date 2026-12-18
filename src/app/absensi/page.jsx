@@ -37,17 +37,19 @@ import {
 } from 'lucide-react';
 import { useAcademic } from '@/context/AcademicContext';
 import AcademicPeriodChip, { ArchiveBanner } from '@/app/components/AcademicPeriodChip';
-import { getTodayDateString, syncServerClockFromResponse } from '@/lib/dateUtils';
+import { getTodayDateString, syncServerClockFromResponse, isSameHari } from '@/lib/dateUtils';
 import { normStatus, calculateAttendanceSummary, findConflictingSession, checkJamOverlap, parseJamPelajaran, normalizeJamKe, PRESET_JAM_PELAJARAN } from '@/lib/absensiUtils';
+import { getJadwalHariIni, getAllMergedJadwal, matchOptionCaseInsensitive } from '@/lib/jadwalUtils';
 import { useGeolocation } from '@/hooks/useGeolocation';
 import { isWithinGeofence, formatDistance } from '@/lib/haversine';
 import GeofenceStatusCard from '@/app/components/GeofenceStatusCard';
-import { getTimeWIB } from '@/lib/kbmRealtimeUtils';
+import { getTimeWIB, getDayNameID } from '@/lib/kbmRealtimeUtils';
 import ModalSplitSesi from '@/app/components/ModalSplitSesi';
+import ModalPilihJadwal from '@/app/components/ModalPilihJadwal';
 
 export default function AbsensiMapelPage() {
 	const router = useRouter();
-	const { tahunAjar, semester, tahunAjarAktif, semesterAktif, buildPeriodeQuery } = useAcademic();
+	const { tahunAjar, semester, tahunAjarAktif, semesterAktif, buildPeriodeQuery, isLoading: isAcademicLoading } = useAcademic();
 
 	// --- State UI ---
 	const [kelasList, setKelasList] = useState([]);
@@ -90,6 +92,12 @@ export default function AbsensiMapelPage() {
 	// Modal Pecah Sesi 1-Klik
 	const [isSplitModalOpen, setIsSplitModalOpen] = useState(false);
 
+	// Modal Pilih Jadwal Mengajar
+	const [userJadwalList, setUserJadwalList] = useState([]);
+	const [todayAbsensiAllSessions, setTodayAbsensiAllSessions] = useState([]);
+	const [isJadwalPopupOpen, setIsJadwalPopupOpen] = useState(false);
+	const didAutoPromptJadwalRef = useRef(false);
+
 	// MODE: 'input' (Form Input), 'edit' (Form Edit), 'rekap' (Tampilan Tabel Hasil)
 	const [mode, setMode] = useState('input');
 
@@ -126,17 +134,45 @@ export default function AbsensiMapelPage() {
 
 	// 1. Fetch Master Data
 	useEffect(() => {
+		if (isAcademicLoading || !tahunAjar || !semester) return;
 		const fetchAll = async () => {
 			try {
 				const supabase = createClient();
-				const { data: { user } } = await supabase.auth.getUser();
-				if (user) {
-					const { data: profile } = await supabase.from('users').select('id_user, role').eq('id_user', user.id).single();
-					if (profile) {
-						setUserRole(profile.role || '');
-						setCurrentUserId(profile.id_user || '');
+				let resolvedUserId = '';
+				let resolvedUserRole = '';
+
+				try {
+					const authRes = await fetch('/api/auth/me', { credentials: 'include', cache: 'no-store' });
+					syncServerClockFromResponse(authRes);
+					if (authRes.ok) {
+						const authData = await authRes.json();
+						if (authData?.user) {
+							resolvedUserId = authData.user.id || '';
+							resolvedUserRole = authData.user.role || '';
+						}
+					}
+				} catch (authErr) {
+					console.warn('Gagal fetch /api/auth/me:', authErr);
+				}
+
+				if (!resolvedUserId) {
+					const { data: { user } } = await supabase.auth.getUser();
+					if (user) {
+						const { data: profile } = await supabase.from('users').select('id_user, role').eq('id_user', user.id).single();
+						if (profile) {
+							resolvedUserId = profile.id_user || '';
+							resolvedUserRole = profile.role || '';
+						}
 					}
 				}
+
+				if (!resolvedUserId && typeof window !== 'undefined') {
+					resolvedUserId = localStorage.getItem('user_id') || '';
+					resolvedUserRole = localStorage.getItem('user_role') || '';
+				}
+
+				if (resolvedUserRole) setUserRole(resolvedUserRole);
+				if (resolvedUserId) setCurrentUserId(resolvedUserId);
 
 				const [resKelas, resMapel, resStatus, resSiswa, resPoin] = await Promise.all([
 					fetch('/api/kelas', { cache: 'no-store' }),
@@ -177,8 +213,67 @@ export default function AbsensiMapelPage() {
 				setStatusList(dataStatus);
 				setSiswaList(siswaDataUpdated);
 
-				if (dataKelas.length > 0) setSelectedKelas(dataKelas[0].kelas || dataKelas[0].nama_kelas);
-				if (dataMapel.length > 0) setSelectedMapel(dataMapel[0].mapel || dataMapel[0].nama_mapel);
+				// Cek query params (misal dari tombol "Buka Presensi Siswa" di halaman Jurnal)
+				const searchParams = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : null;
+				const qKelas = searchParams?.get('kelas') || '';
+				const qMapel = searchParams?.get('mapel') || '';
+				const qJam = searchParams?.get('jam_ke') || '';
+				const qTanggal = searchParams?.get('tanggal') || '';
+				const hasQueryPreset = Boolean(qKelas || qMapel || qJam);
+
+				if (qTanggal) setTanggal(qTanggal);
+				if (qKelas) {
+					setSelectedKelas(matchOptionCaseInsensitive(dataKelas, qKelas, ['kelas', 'nama_kelas']) || qKelas);
+				} else if (dataKelas.length > 0) {
+					setSelectedKelas((prev) => prev || (dataKelas[0].kelas || dataKelas[0].nama_kelas));
+				}
+
+				if (qMapel) {
+					setSelectedMapel(matchOptionCaseInsensitive(dataMapel, qMapel, ['mapel', 'nama_mapel']) || qMapel);
+				} else if (dataMapel.length > 0) {
+					setSelectedMapel((prev) => prev || (dataMapel[0].mapel || dataMapel[0].nama_mapel));
+				}
+
+				if (qJam) {
+					setJamKe(normalizeJamKe(qJam) || qJam);
+				}
+
+				// Ambil jadwal user & sesi absensi hari ini untuk popup pilih jadwal otomatis
+				if (resolvedUserId && resolvedUserRole !== 'Kepala Sekolah') {
+					try {
+						const [resJadwal, resTodaySessions] = await Promise.all([
+							fetch(
+								`/api/jadwal?tahun_ajar=${encodeURIComponent(tahunAjar)}&id_user=${encodeURIComponent(resolvedUserId)}`,
+								{ credentials: 'include', cache: 'no-store' }
+							),
+							fetch(
+								`/api/absensi-mapel?cross_check=true&tanggal=${encodeURIComponent(syncedToday)}&${buildPeriodeQuery()}`,
+								{ credentials: 'include', cache: 'no-store' }
+							),
+						]);
+
+						const jadwalData = resJadwal.ok ? await resJadwal.json() : [];
+						const todaySessionsData = resTodaySessions.ok ? await resTodaySessions.json() : [];
+
+						if (Array.isArray(jadwalData)) {
+							setUserJadwalList(jadwalData);
+							if (!hasQueryPreset && !didAutoPromptJadwalRef.current) {
+								const todayJadwal = getJadwalHariIni(jadwalData, syncedToday);
+								if (todayJadwal.length > 0) {
+									didAutoPromptJadwalRef.current = true;
+									setIsJadwalPopupOpen(true);
+								}
+							} else if (hasQueryPreset) {
+								didAutoPromptJadwalRef.current = true;
+							}
+						}
+						if (Array.isArray(todaySessionsData)) {
+							setTodayAbsensiAllSessions(todaySessionsData);
+						}
+					} catch (jadwalErr) {
+						console.warn('Gagal memuat jadwal mengajar:', jadwalErr);
+					}
+				}
 
 				// Ambil konfigurasi geofence sekolah
 				try {
@@ -197,7 +292,7 @@ export default function AbsensiMapelPage() {
 			}
 		};
 		fetchAll();
-	}, []);
+	}, [isAcademicLoading, tahunAjar, semester, buildPeriodeQuery]);
 
 	const siswaKelasIni = useMemo(() => siswaList.filter((s) => String(s.kelas).trim() === String(selectedKelas).trim()), [siswaList, selectedKelas]);
 
@@ -249,7 +344,7 @@ export default function AbsensiMapelPage() {
 
 	// 2. Fetch Riwayat Seluruh Sesi pada Tanggal Terpilih (Sesi Hari Ini)
 	const fetchSesiHariIni = useCallback(async () => {
-		if (!selectedKelas || !selectedMapel || !tanggal) {
+		if (isAcademicLoading || !selectedKelas || !selectedMapel || !tanggal) {
 			setSesiHariIni([]);
 			return;
 		}
@@ -286,7 +381,7 @@ export default function AbsensiMapelPage() {
 		} finally {
 			setLoadingSesiHariIni(false);
 		}
-	}, [selectedKelas, selectedMapel, tanggal, buildPeriodeQuery]);
+	}, [isAcademicLoading, selectedKelas, selectedMapel, tanggal, buildPeriodeQuery]);
 
 	useEffect(() => {
 		let lastFocusRefreshAt = Date.now();
@@ -933,6 +1028,7 @@ export default function AbsensiMapelPage() {
 
 				// Refresh daftar sesi hari ini agar badge & list langsung terupdate
 				await fetchSesiHariIni();
+				fetchTodayAbsensiAllSessions();
 
 				await Swal.fire({
 					icon: 'success',
@@ -1001,6 +1097,7 @@ export default function AbsensiMapelPage() {
 			setMode('input');
 			// Refresh riwayat sesi hari ini
 			await fetchSesiHariIni();
+			fetchTodayAbsensiAllSessions();
 
 			await Swal.fire({
 				icon: 'success',
@@ -1140,6 +1237,57 @@ export default function AbsensiMapelPage() {
 		}
 	};
 
+	const todayDateStr = getTodayDateString();
+	const jadwalHariIni = useMemo(() => getJadwalHariIni(userJadwalList, todayDateStr), [userJadwalList, todayDateStr]);
+	const allMergedJadwal = useMemo(() => getAllMergedJadwal(userJadwalList), [userJadwalList]);
+
+	const kelasOptions = useMemo(() => {
+		if (!selectedKelas) return kelasList;
+		const exists = kelasList.some((k) => String(k.kelas || k.nama_kelas).trim() === String(selectedKelas).trim());
+		return exists ? kelasList : [{ id: `jadwal-${selectedKelas}`, kelas: selectedKelas, nama_kelas: selectedKelas }, ...kelasList];
+	}, [kelasList, selectedKelas]);
+
+	const mapelOptions = useMemo(() => {
+		if (!selectedMapel) return mapelList;
+		const exists = mapelList.some((m) => String(m.mapel || m.nama_mapel).trim() === String(selectedMapel).trim());
+		return exists ? mapelList : [{ id: `jadwal-${selectedMapel}`, mapel: selectedMapel, nama_mapel: selectedMapel }, ...mapelList];
+	}, [mapelList, selectedMapel]);
+
+	const fetchTodayAbsensiAllSessions = useCallback(async () => {
+		if (isAcademicLoading || !currentUserId || userRole === 'Kepala Sekolah') return;
+		try {
+			const res = await fetch(
+				`/api/absensi-mapel?cross_check=true&tanggal=${encodeURIComponent(getTodayDateString())}&${buildPeriodeQuery()}`,
+				{ credentials: 'include', cache: 'no-store' }
+			);
+			if (res.ok) {
+				const data = await res.json();
+				if (Array.isArray(data)) setTodayAbsensiAllSessions(data);
+			}
+		} catch {
+			// Abaikan jika gagal refresh pasif
+		}
+	}, [isAcademicLoading, currentUserId, userRole, buildPeriodeQuery]);
+
+	const handleSelectJadwal = (jadwalItem) => {
+		setIsJadwalPopupOpen(false);
+		const todayNow = getTodayDateString();
+		const resolvedKelas = matchOptionCaseInsensitive(kelasList, jadwalItem.kelas, ['kelas', 'nama_kelas']) || jadwalItem.kelas || '';
+		const resolvedMapel = matchOptionCaseInsensitive(mapelList, jadwalItem.mapel, ['mapel', 'nama_mapel']) || jadwalItem.mapel || '';
+		const resolvedJam = normalizeJamKe(jadwalItem.jam_ke) || jadwalItem.jam_ke || '';
+		const isTodaySchedule = isSameHari(jadwalItem.hari, getDayNameID(todayNow));
+
+		setSelectedKelas(resolvedKelas);
+		setSelectedMapel(resolvedMapel);
+		if (isTodaySchedule) {
+			setTanggal(todayNow);
+		}
+		setExistingId(null);
+		setMode('input');
+		setPreviousAbsensiBeforeSurat(null);
+		setJamKe(resolvedJam);
+	};
+
 	const goToRiwayat = () => {
 		const kelasObj = kelasList.find(k => k.kelas === selectedKelas || k.nama_kelas === selectedKelas);
 		if (kelasObj && kelasObj.id) {
@@ -1207,13 +1355,27 @@ export default function AbsensiMapelPage() {
 							</div>
 						</div>
 
-						<button
-							type='button'
-							onClick={() => router.push('/laporan')}
-							className='inline-flex items-center justify-center gap-2 px-3.5 py-2.5 min-h-[44px] bg-[#F2CC8F] hover:bg-[#E07A5F] text-[#18181B] border-2 border-[#18181B] rounded-xl shadow-[3px_3px_0px_0px_#18181B] hover:-translate-x-[1px] hover:-translate-y-[1px] hover:shadow-[4px_4px_0px_0px_#18181B] active:translate-x-[1px] active:translate-y-[1px] active:shadow-none transition-all text-xs sm:text-sm font-black cursor-pointer shrink-0'>
-							<Calendar className='w-4 h-4 shrink-0' strokeWidth={2.5} />
-							<span>Rekap Bulanan</span>
-						</button>
+						<div className='flex flex-wrap items-center gap-2 shrink-0'>
+							{userRole !== 'Kepala Sekolah' && allMergedJadwal.length > 0 && (
+								<button
+									type='button'
+									onClick={() => {
+										fetchTodayAbsensiAllSessions();
+										setIsJadwalPopupOpen(true);
+									}}
+									className='inline-flex items-center justify-center gap-2 px-3.5 py-2.5 min-h-[44px] bg-[#52B788] hover:bg-[#419e73] text-[#18181B] border-2 border-[#18181B] rounded-xl shadow-[3px_3px_0px_0px_#18181B] hover:-translate-x-[1px] hover:-translate-y-[1px] hover:shadow-[4px_4px_0px_0px_#18181B] active:translate-x-[1px] active:translate-y-[1px] active:shadow-none transition-all text-xs sm:text-sm font-black cursor-pointer shrink-0'>
+									<Clock className='w-4 h-4 shrink-0' strokeWidth={2.5} />
+									<span>Pilih Jadwal{jadwalHariIni.length > 0 ? ` (${jadwalHariIni.length})` : ''}</span>
+								</button>
+							)}
+							<button
+								type='button'
+								onClick={() => router.push('/laporan')}
+								className='inline-flex items-center justify-center gap-2 px-3.5 py-2.5 min-h-[44px] bg-[#F2CC8F] hover:bg-[#E07A5F] text-[#18181B] border-2 border-[#18181B] rounded-xl shadow-[3px_3px_0px_0px_#18181B] hover:-translate-x-[1px] hover:-translate-y-[1px] hover:shadow-[4px_4px_0px_0px_#18181B] active:translate-x-[1px] active:translate-y-[1px] active:shadow-none transition-all text-xs sm:text-sm font-black cursor-pointer shrink-0'>
+								<Calendar className='w-4 h-4 shrink-0' strokeWidth={2.5} />
+								<span>Rekap Bulanan</span>
+							</button>
+						</div>
 					</div>
 
 					{/* Geofence Status Card Banner */}
@@ -1239,7 +1401,7 @@ export default function AbsensiMapelPage() {
 									onChange={(e) => setSelectedKelas(e.target.value)}
 									disabled={mode === 'edit'}
 									className='neo-input !h-11 !py-2 !pr-9 appearance-none bg-white text-base sm:text-sm font-bold cursor-pointer disabled:bg-[#EDEAE2] disabled:cursor-not-allowed'>
-									{kelasList.map((k) => (
+									{kelasOptions.map((k) => (
 										<option
 											key={k.id}
 											value={k.kelas || k.nama_kelas}>
@@ -1262,7 +1424,7 @@ export default function AbsensiMapelPage() {
 									onChange={(e) => setSelectedMapel(e.target.value)}
 									disabled={mode === 'edit'}
 									className='neo-input !h-11 !py-2 !pr-9 appearance-none bg-white text-base sm:text-sm font-bold cursor-pointer disabled:bg-[#EDEAE2] disabled:cursor-not-allowed'>
-									{mapelList.map((m) => (
+									{mapelOptions.map((m) => (
 										<option
 											key={m.id}
 											value={m.mapel || m.nama_mapel}>
@@ -1933,6 +2095,17 @@ export default function AbsensiMapelPage() {
 				tahunAjar={tahunAjar}
 				semester={semester}
 				onSuccess={handleSplitSuccess}
+			/>
+
+			<ModalPilihJadwal
+				isOpen={isJadwalPopupOpen}
+				onClose={() => setIsJadwalPopupOpen(false)}
+				onSelectJadwal={handleSelectJadwal}
+				mode='absensi'
+				todayDateStr={todayDateStr}
+				jadwalHariIni={jadwalHariIni}
+				allJadwal={allMergedJadwal}
+				existingRecords={todayAbsensiAllSessions}
 			/>
 		</div>
 	);

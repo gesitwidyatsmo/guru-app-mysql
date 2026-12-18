@@ -31,7 +31,7 @@ import {
 
 export default function NilaiKuantitatifPage() {
 	const { userRole } = useERaporAuth();
-	const { tahunAjar, semester: academicSemester } = useAcademic();
+	const { tahunAjar, semester: academicSemester, isLoading: isAcademicLoading } = useAcademic();
 	const tahunAjaran = tahunAjar || '2026/2027';
 	const semester = academicSemester || 1;
 	const isAdminOrKurikulum = ['Admin', 'Kurikulum', 'Superadmin'].includes(userRole);
@@ -75,6 +75,7 @@ export default function NilaiKuantitatifPage() {
 
 	// Fetch initial master mapel & kelas (sinkron dengan periode aktif / arsip)
 	useEffect(() => {
+		if (isAcademicLoading || !tahunAjaran || !semester) return;
 		let cancelled = false;
 		async function fetchMaster() {
 			try {
@@ -136,7 +137,7 @@ export default function NilaiKuantitatifPage() {
 		return () => {
 			cancelled = true;
 		};
-	}, [tahunAjaran, semester]);
+	}, [isAcademicLoading, tahunAjaran, semester]);
 
 	// Handler pergantian mapel secara sinkron & instan
 	const handleMapelChange = useCallback((newMapelId) => {
@@ -215,7 +216,7 @@ export default function NilaiKuantitatifPage() {
 
 	// Fetch student list & existing grades when filter changes
 	const fetchStudentsAndGrades = useCallback(async () => {
-		if (!selectedKelasId || !selectedMapelId) {
+		if (isAcademicLoading || !selectedKelasId || !selectedMapelId || !tahunAjaran || !semester) {
 			setStudents([]);
 			return;
 		}
@@ -276,7 +277,7 @@ export default function NilaiKuantitatifPage() {
 		} finally {
 			setLoading(false);
 		}
-	}, [selectedKelasId, selectedMapelId, semester, tahunAjaran, mapelList, allKelasList]);
+	}, [isAcademicLoading, selectedKelasId, selectedMapelId, semester, tahunAjaran, mapelList, allKelasList]);
 
 	useEffect(() => {
 		fetchStudentsAndGrades();

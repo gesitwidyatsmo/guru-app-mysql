@@ -97,8 +97,7 @@ export default function PwaInstallPrompt() {
     if (dismissedAt) {
       const elapsed = Date.now() - parseInt(dismissedAt, 10);
       if (elapsed < DISMISS_DURATION_MS) {
-        setIsDismissed(true);
-        return; // Jangan pasang event listener jika sudah dismiss
+        return; // Biarkan promptType tetap null dan jangan pasang event listener
       } else {
         // Sudah lewat 30 hari — hapus dan tampilkan lagi
         localStorage.removeItem(DISMISS_KEY);
@@ -109,8 +108,14 @@ export default function PwaInstallPrompt() {
 
     if (isIOS) {
       // iOS tidak mendukung `beforeinstallprompt`,
-      // tampilkan panduan manual langsung
-      setPromptType('ios');
+      // tampilkan panduan manual langsung via microtask agar tidak synchronous setState di effect
+      let cancelled = false;
+      Promise.resolve().then(() => {
+        if (!cancelled) setPromptType('ios');
+      });
+      return () => {
+        cancelled = true;
+      };
     } else {
       // Android / Chrome / Edge: tunggu event beforeinstallprompt
       const handleBeforeInstallPrompt = (e) => {
@@ -161,7 +166,7 @@ export default function PwaInstallPrompt() {
 
   return (
     <div
-      className="fixed bottom-20 left-4 right-4 md:bottom-6 md:left-auto md:right-6 md:w-96 z-[110] print:hidden"
+      className="fixed bottom-24 left-4 right-4 md:bottom-6 md:left-auto md:right-6 md:w-96 z-[110] print:hidden"
       style={{ animation: 'pwaSlideUp 0.35s cubic-bezier(0.34, 1.56, 0.64, 1) both' }}
     >
       <style>{`
@@ -235,11 +240,11 @@ export default function PwaInstallPrompt() {
               </li>
               <li className="flex items-start gap-2 text-sm font-medium">
                 <span className="bg-neo-black text-neo-white rounded-full w-5 h-5 flex items-center justify-center text-xs font-bold shrink-0 mt-0.5">2</span>
-                <span>Pilih <strong>"Tambahkan ke Layar Utama"</strong></span>
+                <span>Pilih <strong>&ldquo;Tambahkan ke Layar Utama&rdquo;</strong></span>
               </li>
               <li className="flex items-start gap-2 text-sm font-medium">
                 <span className="bg-neo-black text-neo-white rounded-full w-5 h-5 flex items-center justify-center text-xs font-bold shrink-0 mt-0.5">3</span>
-                <span>Ketuk <strong>"Tambahkan"</strong> di pojok kanan atas</span>
+                <span>Ketuk <strong>&ldquo;Tambahkan&rdquo;</strong> di pojok kanan atas</span>
               </li>
             </ol>
           </div>

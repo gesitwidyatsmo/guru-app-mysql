@@ -17,7 +17,7 @@ export const normStatus = (val) => {
 };
 
 export default function LaporanAbsensiMapelPage() {
-	const { tahunAjar, semester, tahunAjarAktif, semesterAktif } = useAcademic();
+	const { tahunAjar, semester, tahunAjarAktif, semesterAktif, isLoading: isAcademicLoading } = useAcademic();
 	const activeTahunAjar = tahunAjar || tahunAjarAktif || '';
 	const activeSemester = semester || semesterAktif || 1;
 	const params = useParams();
@@ -73,7 +73,7 @@ export default function LaporanAbsensiMapelPage() {
 
 	// Validasi Hak Akses & Inisialisasi Data Kelas & Mapel
 	useEffect(() => {
-		if (!id) return;
+		if (!id || isAcademicLoading) return;
 
 		const init = async () => {
 			setAuthLoading(true);
@@ -185,10 +185,11 @@ export default function LaporanAbsensiMapelPage() {
 		};
 
 		init();
-	}, [id]);
+	}, [id, isAcademicLoading]);
 
 	// Fetch rekap absensi
 	const fetchRekap = async () => {
+		if (isAcademicLoading || !activeTahunAjar || !activeSemester) return;
 		if (!selectedBulan || !selectedMapel) {
 			Swal.fire('Oops', 'Pilih Mapel & Periode terlebih dahulu', 'warning');
 			return;

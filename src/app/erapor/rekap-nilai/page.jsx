@@ -137,7 +137,7 @@ function CardInfoTooltip({ title, description, side = 'right' }) {
 
 export default function RekapNilaiPage() {
 	const { userRole } = useERaporAuth();
-	const { tahunAjar, semester: academicSemester } = useAcademic();
+	const { tahunAjar, semester: academicSemester, isLoading: isAcademicLoading } = useAcademic();
 	const tahunAjaran = tahunAjar || '2026/2027';
 	const semester = academicSemester || 1;
 	const isAdminOrKurikulum = ['Admin', 'Kurikulum', 'Superadmin'].includes(userRole);
@@ -222,6 +222,7 @@ export default function RekapNilaiPage() {
 
 	// --- 1. Fetch Master Mapel & Kelas (sinkron dengan periode aktif / arsip) ---
 	useEffect(() => {
+		if (isAcademicLoading || !tahunAjaran || !semester) return;
 		let cancelled = false;
 		async function fetchMaster() {
 			try {
@@ -283,7 +284,7 @@ export default function RekapNilaiPage() {
 		return () => {
 			cancelled = true;
 		};
-	}, [tahunAjaran, semester]);
+	}, [isAcademicLoading, tahunAjaran, semester]);
 
 	// --- 2. Handler pergantian mapel secara sinkron & instan ---
 	const handleMapelChange = useCallback((newMapelId) => {
@@ -307,7 +308,7 @@ export default function RekapNilaiPage() {
 
 	// --- 3. Fetch Rekapitulasi Data Nilai ---
 	const fetchRekapData = useCallback(async () => {
-		if (!selectedKelasId || !selectedMapelId) {
+		if (isAcademicLoading || !selectedKelasId || !selectedMapelId || !tahunAjaran || !semester) {
 			setStudents([]);
 			setNilaiList([]);
 			return;
@@ -361,7 +362,7 @@ export default function RekapNilaiPage() {
 		} finally {
 			setLoading(false);
 		}
-	}, [selectedKelasId, selectedMapelId, semester, tahunAjaran, mapelList, allKelasList]);
+	}, [isAcademicLoading, selectedKelasId, selectedMapelId, semester, tahunAjaran, mapelList, allKelasList]);
 
 	useEffect(() => {
 		fetchRekapData();

@@ -80,6 +80,7 @@ export default function LoginClient({ initialBranding = null }) {
 				if (typeof window !== 'undefined') {
 					localStorage.setItem('user_role', data.user.role);
 					localStorage.setItem('user_name', data.user.nama_lengkap);
+					window.dispatchEvent(new Event('guruapp:auth-changed'));
 				}
 
 				// Redirect ke Dashboard Home, Portal Admin, Kepsek, atau Bendahara berdasarkan Role

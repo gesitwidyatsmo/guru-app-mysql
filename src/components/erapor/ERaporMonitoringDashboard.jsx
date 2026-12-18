@@ -71,7 +71,7 @@ function getStatusLabel(status) {
 
 export default function ERaporMonitoringDashboard({ mode = 'kepsek', cetakHref = '/kepsek/rapor/cetak' }) {
 	const isReadOnly = mode === 'kepsek';
-	const { tahunAjar, semester: academicSemester } = useAcademic();
+	const { tahunAjar, semester: academicSemester, isLoading: isAcademicLoading } = useAcademic();
 	const tahunAjaran = tahunAjar || '2026/2027';
 	const semester = academicSemester || 1;
 
@@ -113,6 +113,7 @@ export default function ERaporMonitoringDashboard({ mode = 'kepsek', cetakHref =
 	}, []);
 
 	const fetchMonitoring = useCallback(async () => {
+		if (isAcademicLoading || !tahunAjaran || !semester) return;
 		try {
 			setLoading(true);
 			setErrorMsg('');
@@ -130,7 +131,7 @@ export default function ERaporMonitoringDashboard({ mode = 'kepsek', cetakHref =
 		} finally {
 			setLoading(false);
 		}
-	}, [tahunAjaran, semester]);
+	}, [isAcademicLoading, tahunAjaran, semester]);
 
 	useEffect(() => {
 		fetchMonitoring();
@@ -145,7 +146,7 @@ export default function ERaporMonitoringDashboard({ mode = 'kepsek', cetakHref =
 	}, [data]);
 
 	const fetchLegerKelas = useCallback(async () => {
-		if (activeTab !== 'nilai' || nilaiSubTab !== 'leger' || !legerKelasId) return;
+		if (isAcademicLoading || activeTab !== 'nilai' || nilaiSubTab !== 'leger' || !legerKelasId || !tahunAjaran || !semester) return;
 		try {
 			setLoadingLeger(true);
 			setLegerError('');
@@ -163,7 +164,7 @@ export default function ERaporMonitoringDashboard({ mode = 'kepsek', cetakHref =
 		} finally {
 			setLoadingLeger(false);
 		}
-	}, [activeTab, nilaiSubTab, legerKelasId, semester, tahunAjaran]);
+	}, [isAcademicLoading, activeTab, nilaiSubTab, legerKelasId, semester, tahunAjaran]);
 
 	useEffect(() => {
 		fetchLegerKelas();

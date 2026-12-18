@@ -14,7 +14,9 @@ import {
 } from '@/lib/pdfKopSurat';
 
 export default function KepsekPoinPage() {
-	const { tahunAjarAktif, semesterAktif } = useAcademic();
+	const { tahunAjar, semester, tahunAjarAktif, semesterAktif, isLoading: isAcademicLoading } = useAcademic();
+	const activeTahunAjar = tahunAjar || tahunAjarAktif;
+	const activeSemester = semester || semesterAktif;
 	const [poinList, setPoinList] = useState([]);
 	const [siswaList, setSiswaList] = useState([]);
 	const [kelasList, setKelasList] = useState([]);
@@ -30,6 +32,7 @@ export default function KepsekPoinPage() {
 	const itemsPerPage = 10;
 
 	useEffect(() => {
+		if (isAcademicLoading || !activeTahunAjar || !activeSemester) return;
 		const fetchPoinData = async () => {
 			try {
 				setLoading(true);
@@ -39,6 +42,8 @@ export default function KepsekPoinPage() {
 					supabase
 						.from('poin')
 						.select('*, users!poin_guru_id_fkey(nama_lengkap, username), siswa(nama_lengkap, kelas, nis)')
+						.eq('tahun_ajar', activeTahunAjar)
+						.eq('semester', activeSemester)
 						.order('tanggal', { ascending: false }),
 					supabase.from('siswa').select('id, nama_lengkap, kelas, nis').eq('status', 'Aktif'),
 					supabase.from('kelas').select('id, nama_kelas').order('nama_kelas', { ascending: true }),
@@ -63,7 +68,7 @@ export default function KepsekPoinPage() {
 		};
 
 		fetchPoinData();
-	}, []);
+	}, [isAcademicLoading, activeTahunAjar, activeSemester]);
 
 	// Reset pagination on filter change
 	useEffect(() => {

@@ -17,7 +17,7 @@ import TitimangsaRaporSection from '@/components/erapor/TitimangsaRaporSection';
 import { useTitimangsaSettings } from '@/hooks/useTitimangsaSettings';
 
 export default function KepsekTitimangsaPage() {
-	const { tahunAjar, semester: academicSemester } = useAcademic();
+	const { tahunAjar, semester: academicSemester, isLoading: isAcademicLoading } = useAcademic();
 	const tahunAjaran = tahunAjar || '2026/2027';
 	const semester = academicSemester || 1;
 
@@ -48,6 +48,7 @@ export default function KepsekTitimangsaPage() {
 	});
 
 	useEffect(() => {
+		if (isAcademicLoading || !tahunAjar || !academicSemester) return;
 		let cancelled = false;
 		async function loadInitial() {
 			try {
@@ -61,7 +62,7 @@ export default function KepsekTitimangsaPage() {
 		return () => {
 			cancelled = true;
 		};
-	}, [refreshSettings]);
+	}, [isAcademicLoading, tahunAjar, academicSemester, refreshSettings]);
 
 	if (loading) {
 		return (

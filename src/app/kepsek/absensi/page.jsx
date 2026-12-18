@@ -14,7 +14,9 @@ import {
 import { getTimeWIB } from '@/lib/kbmRealtimeUtils';
 
 export default function KepsekAbsensiPage() {
-	const { tahunAjarAktif, semesterAktif } = useAcademic();
+	const { tahunAjar, semester, tahunAjarAktif, semesterAktif, isLoading: isAcademicLoading } = useAcademic();
+	const activeTahunAjar = tahunAjar || tahunAjarAktif;
+	const activeSemester = semester || semesterAktif;
 	const [sessions, setSessions] = useState([]);
 	const [kelasList, setKelasList] = useState([]);
 	const [mapelList, setMapelList] = useState([]);
@@ -32,6 +34,7 @@ export default function KepsekAbsensiPage() {
 	const itemsPerPage = 10;
 
 	useEffect(() => {
+		if (isAcademicLoading || !activeTahunAjar || !activeSemester) return;
 		const fetchAbsensiData = async () => {
 			try {
 				setLoading(true);
@@ -41,6 +44,8 @@ export default function KepsekAbsensiPage() {
 					supabase
 						.from('absensi_mapel')
 						.select('*, users!absensi_mapel_guru_id_fkey(nama_lengkap, username), absensi_mapel_siswa(id, status, keterangan, siswa_id, siswa(nama_lengkap, nis))')
+						.eq('tahun_ajar', activeTahunAjar)
+						.eq('semester', activeSemester)
 						.order('tanggal', { ascending: false }),
 					supabase.from('kelas').select('id, nama_kelas').order('nama_kelas', { ascending: true }),
 					supabase.from('mapel').select('id, mapel').order('mapel', { ascending: true }),
@@ -65,7 +70,7 @@ export default function KepsekAbsensiPage() {
 		};
 
 		fetchAbsensiData();
-	}, []);
+	}, [isAcademicLoading, activeTahunAjar, activeSemester]);
 
 	// Reset pagination on filter change
 	useEffect(() => {

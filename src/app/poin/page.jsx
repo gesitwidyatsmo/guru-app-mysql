@@ -11,7 +11,7 @@ import { getTodayDateString } from '@/lib/dateUtils';
 
 export default function PoinGlobalPage() {
 	const router = useRouter();
-	const { tahunAjar, semester, tahunAjarAktif, semesterAktif, buildPeriodeQuery } = useAcademic();
+	const { tahunAjar, semester, tahunAjarAktif, semesterAktif, buildPeriodeQuery, isLoading: isAcademicLoading } = useAcademic();
 
 	// --- State ---
 	const [kelasList, setKelasList] = useState([]);
@@ -53,6 +53,7 @@ export default function PoinGlobalPage() {
 	const [currentUserRole, setCurrentUserRole] = useState(null);
 
 	const fetchPoin = useCallback(async () => {
+		if (isAcademicLoading || !tahunAjar || !semester) return;
 		try {
 			const res = await fetch(`/api/poin?${buildPeriodeQuery()}`, { cache: 'no-store' });
 			if (res.ok) {
@@ -62,10 +63,11 @@ export default function PoinGlobalPage() {
 		} catch (error) {
 			console.error('Gagal load poin:', error);
 		}
-	}, [buildPeriodeQuery]);
+	}, [isAcademicLoading, tahunAjar, semester, buildPeriodeQuery]);
 
 	// --- Fetch Data ---
 	useEffect(() => {
+		if (isAcademicLoading || !tahunAjar || !semester) return;
 		const initData = async () => {
 			try {
 				const [resKelas, resSiswa, resKategori, resAuth] = await Promise.all([
@@ -114,7 +116,7 @@ export default function PoinGlobalPage() {
 		};
 
 		initData();
-	}, [router, fetchPoin]);
+	}, [router, fetchPoin, isAcademicLoading, tahunAjar, semester]);
 
 	useEffect(() => {
 		fetchPoin();
@@ -528,7 +530,7 @@ export default function PoinGlobalPage() {
 																)}
 																{poin.keterangan && (
 																	<span className='bg-[#F5C518] px-2 py-1 border-[3px] border-[#0D0D0D] text-[10px] font-bold uppercase tracking-widest text-[#0D0D0D] shadow-[2px_2px_0px_0px_#0D0D0D] truncate max-w-[200px]'>
-																		"{poin.keterangan}"
+																		&ldquo;{poin.keterangan}&rdquo;
 																	</span>
 																)}
 															</div>

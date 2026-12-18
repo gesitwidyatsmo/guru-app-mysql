@@ -30,7 +30,7 @@ export default function ERaporDashboard() {
 	const isWaliKelas = auth?.isWaliKelas || false;
 	const isPrivileged = auth?.isPrivileged || false;
 
-	const { tahunAjar, semester, tahunAjarAktif, semesterAktif } = useAcademic();
+	const { tahunAjar, semester, tahunAjarAktif, semesterAktif, isLoading: isAcademicLoading } = useAcademic();
 	const selectedTahunAjar = tahunAjar || tahunAjarAktif;
 	const selectedSemester = semester || semesterAktif;
 
@@ -38,6 +38,7 @@ export default function ERaporDashboard() {
 	const [loading, setLoading] = useState(true);
 
 	useEffect(() => {
+		if (isAcademicLoading || !selectedTahunAjar || !selectedSemester) return;
 		async function fetchStats() {
 			try {
 				const params = new URLSearchParams();
@@ -56,7 +57,7 @@ export default function ERaporDashboard() {
 		}
 		setLoading(true);
 		fetchStats();
-	}, [selectedTahunAjar, selectedSemester]);
+	}, [isAcademicLoading, selectedTahunAjar, selectedSemester]);
 
 	const kbmProgress = stats?.guru_kbm_progress || [];
 	const waliInfo = stats?.wali_kelas_info;

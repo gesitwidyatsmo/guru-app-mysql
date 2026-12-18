@@ -555,7 +555,7 @@ body .swal2-container .swal2-icon.swal2-info {
 @layer components {
 	.neo-floating-bar {
 		position: fixed;
-		bottom: calc(5rem + env(safe-area-inset-bottom, 0px));
+		bottom: calc(5.75rem + env(safe-area-inset-bottom, 0px));
 		left: 0.75rem;
 		right: 0.75rem;
 		padding: 0.625rem 0.875rem;

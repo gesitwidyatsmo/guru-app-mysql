@@ -12,7 +12,9 @@ import { getKBMStatusBadge, formatDurationString, calculateDurationMinutes } fro
 import AcademicPeriodChip from '@/app/components/AcademicPeriodChip';
 
 export default function KurikulumJurnalPage() {
-	const { tahunAjarAktif, semesterAktif } = useAcademic();
+	const { tahunAjar, semester, tahunAjarAktif, semesterAktif, isLoading: isAcademicLoading } = useAcademic();
+	const activeTahunAjar = tahunAjar || tahunAjarAktif;
+	const activeSemester = semester || semesterAktif;
 	const [journals, setJournals] = useState([]);
 	const [guruList, setGuruList] = useState([]);
 	const [kelasList, setKelasList] = useState([]);
@@ -40,6 +42,7 @@ export default function KurikulumJurnalPage() {
 	const todayStr = useMemo(() => getTodayDateString(), []);
 
 	useEffect(() => {
+		if (isAcademicLoading || !activeTahunAjar || !activeSemester) return;
 		const fetchJurnalData = async () => {
 			try {
 				setLoading(true);
@@ -49,6 +52,8 @@ export default function KurikulumJurnalPage() {
 					supabase
 						.from('jurnal')
 						.select('*, users!jurnal_guru_id_fkey(nama_lengkap, username)')
+						.eq('tahun_ajar', activeTahunAjar)
+						.eq('semester', activeSemester)
 						.order('tanggal', { ascending: false }),
 					supabase.from('users').select('id_user, nama_lengkap, username').eq('role', 'Guru'),
 					supabase.from('kelas').select('id, nama_kelas').order('nama_kelas', { ascending: true }),
@@ -68,7 +73,7 @@ export default function KurikulumJurnalPage() {
 		};
 
 		fetchJurnalData();
-	}, []);
+	}, [isAcademicLoading, activeTahunAjar, activeSemester]);
 
 	// Reset pagination on filter change
 	useEffect(() => {

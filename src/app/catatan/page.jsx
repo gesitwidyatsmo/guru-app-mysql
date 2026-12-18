@@ -469,6 +469,7 @@ export default function CatatanPage() {
 
       {isEditorOpen && (
         <CatatanEditor
+          key={editTarget?.id || 'new'}
           catatan={editTarget}
           onClose={handleCloseEditor}
           onSave={handleSave}
