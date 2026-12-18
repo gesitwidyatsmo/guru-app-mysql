@@ -1,24 +1,39 @@
 'use client';
 
-import { useEffect, useState, useCallback, useMemo } from 'react';
-import { useParams } from 'next/navigation';
+import { useEffect, useState, useCallback, useMemo, useRef } from 'react';
+import { useParams, useRouter } from 'next/navigation';
 import Swal from 'sweetalert2';
 import { swalProcess } from '@/lib/swal';
+import {
+	ArrowLeft,
+	Calendar,
+	ChevronDown,
+	Clock,
+	FileText,
+	History,
+	Save,
+	Search,
+	Trash2,
+	Users,
+	X,
+} from 'lucide-react';
 import Loader from '../../../components/loading';
-import SectionHeader from '../../../components/SectionHeader';
 import { createClient } from '@/utils/supabase/client';
 import { getTimeWIB } from '@/lib/kbmRealtimeUtils';
 import { useAcademic } from '@/context/AcademicContext';
+import AcademicPeriodChip from '@/app/components/AcademicPeriodChip';
+import { normStatus } from '@/lib/absensiUtils';
 
 export default function RiwayatAbsensiMapelPage() {
 	const { tahunAjar, semester, tahunAjarAktif, semesterAktif, buildPeriodeQuery, isLoading: isAcademicLoading } = useAcademic();
 	const activeTahunAjar = tahunAjar || tahunAjarAktif || '';
 	const activeSemester = semester || semesterAktif || 1;
 	const params = useParams();
+	const router = useRouter();
 	const id = params.id;
+	const detailSectionRef = useRef(null);
 
 	// State Data Master
-	const [kelasDetail, setKelasDetail] = useState(null);
 	const [namaKelas, setNamaKelas] = useState('');
 	const [siswaList, setSiswaList] = useState([]);
 	const [mapelList, setMapelList] = useState([]);
@@ -50,7 +65,6 @@ export default function RiwayatAbsensiMapelPage() {
 				const { data: dataKelas } = await supabase.from('kelas').select('*').eq('id', id).single();
 				
 				if (dataKelas) {
-					setKelasDetail(dataKelas);
 					setNamaKelas(dataKelas.nama_kelas);
 
 					const { data: dataSiswa } = await supabase.from('siswa').select('*').eq('status', 'Aktif').eq('kelas', dataKelas.nama_kelas);
@@ -134,6 +148,18 @@ export default function RiwayatAbsensiMapelPage() {
 			(s.nis && String(s.nis).toLowerCase().includes(q))
 		);
 	}, [siswaList, searchSiswa]);
+
+	const liveSummary = useMemo(() => {
+		let h = 0, s = 0, i = 0, a = 0;
+		siswaList.forEach((siswa) => {
+			const st = normStatus(absensiMap[siswa.id]?.status || 'Hadir');
+			if (st === 'hadir') h++;
+			else if (st === 'sakit') s++;
+			else if (st === 'izin') i++;
+			else if (st === 'alfa') a++;
+		});
+		return { h, s, i, a };
+	}, [siswaList, absensiMap]);
 
 	// --- 3. Load Detail Sesi ketika sesi dipilih ---
 	useEffect(() => {
@@ -310,145 +336,234 @@ export default function RiwayatAbsensiMapelPage() {
 
 	if (loading) return <Loader />;
 
+	const handleSelectSession = (item) => {
+		setSelectedTanggal(item.tanggal);
+		setSelectedJamKe(item.jam_ke);
+		if (typeof window !== 'undefined' && window.innerWidth < 1024) {
+			setTimeout(() => {
+				detailSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+			}, 100);
+		}
+	};
+
+	const STATUS_OPTIONS = [
+		{ val: 'Hadir', label: 'Hadir', activeBg: 'bg-[#52B788]', chipBg: 'bg-[#52B788]/25' },
+		{ val: 'Izin', label: 'Izin', activeBg: 'bg-[#6C91BF]', chipBg: 'bg-[#6C91BF]/25' },
+		{ val: 'Sakit', label: 'Sakit', activeBg: 'bg-[#F2CC8F]', chipBg: 'bg-[#F2CC8F]/50' },
+		{ val: 'Alpa', label: 'Alpa', activeBg: 'bg-[#E07A5F]', chipBg: 'bg-[#E07A5F]/25' },
+	];
+
 	return (
-		<main className='min-h-screen bg-[#FFF5F0] pb-20'>
-			<div className='max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8'>
-				<SectionHeader
-					title={'Kelola Riwayat Absensi Mapel'}
-					leftIcon={
-						<svg
-							xmlns='http://www.w3.org/2000/svg'
-							fill='none'
-							viewBox='0 0 24 24'
-							strokeWidth='2'
-							stroke='currentColor'
-							className='w-6 h-6 text-purple-600'>
-							<path
-								strokeLinecap='round'
-								strokeLinejoin='round'
-								d='M15 19l-7-7 7-7'
-							/>
-						</svg>
-					}
-					onLeftClick={() => window.history.back()}
-				/>
+		<main className='min-h-[100dvh] bg-[var(--background)] theme-calm-nordic pb-40 md:pb-28 font-sans'>
+			{/* --- Header & Pemilih Mapel --- */}
+			<header className='bg-white border-b-[3px] border-[#18181B]'>
+				<div className='max-w-7xl mx-auto px-4 sm:px-6 py-4 sm:py-5 flex flex-col gap-4'>
+					{/* Top Bar: Back + Title + Period */}
+					<div className='flex flex-wrap items-center justify-between gap-3'>
+						<div className='flex items-center gap-3 min-w-0'>
+							<button
+								type='button'
+								onClick={() => router.back()}
+								aria-label='Kembali'
+								className='w-11 h-11 bg-[#F6F4EF] hover:bg-[#F2CC8F] border-2 border-[#18181B] rounded-xl shadow-[3px_3px_0px_0px_#18181B] hover:-translate-x-[1px] hover:-translate-y-[1px] hover:shadow-[4px_4px_0px_0px_#18181B] active:translate-x-[1px] active:translate-y-[1px] active:shadow-none transition-all flex items-center justify-center shrink-0 cursor-pointer text-[#18181B]'>
+								<ArrowLeft className='w-5 h-5' strokeWidth={2.5} />
+							</button>
+							<div className='min-w-0'>
+								<div className='flex flex-wrap items-center gap-2'>
+									<h1 className='text-lg sm:text-2xl font-black text-[#18181B] tracking-tight'>
+										Riwayat Absensi Mapel
+									</h1>
+									<AcademicPeriodChip align='left' />
+								</div>
+								<div className='flex flex-wrap items-center gap-1.5 mt-1.5'>
+									{namaKelas && (
+										<span className='px-2.5 py-0.5 rounded-md text-[10px] font-black uppercase tracking-wider border-2 border-[#18181B] bg-[#F2CC8F] text-[#18181B] shadow-[2px_2px_0px_0px_#18181B]'>
+											Kelas {namaKelas}
+										</span>
+									)}
+									<span className='px-2.5 py-0.5 rounded-md text-[10px] font-black uppercase tracking-wider border-2 border-[#18181B] bg-[#EDEAE2] text-[#18181B] shadow-[2px_2px_0px_0px_#18181B] inline-flex items-center gap-1'>
+										<Users className='w-3 h-3' strokeWidth={2.5} />
+										<span>{siswaList.length} Siswa</span>
+									</span>
+								</div>
+							</div>
+						</div>
+					</div>
 
-				{/* Filter Mapel */}
-				<div className='mt-6 bg-[#F5C518] p-6 border-[4px] border-black shadow-[8px_8px_0px_0px_#0D0D0D] flex flex-col sm:flex-row items-center gap-4'>
-					<label className='font-black text-black w-full sm:w-auto shrink-0 uppercase tracking-wider'>Pilih Mata Pelajaran :</label>
-					<select
-						required
-						value={selectedMapel}
-						onChange={(e) => setSelectedMapel(e.target.value)}
-						className='w-full sm:w-64 px-4 py-3 bg-white border-[3px] border-black rounded-none focus:ring-0 focus:outline-none transition-all font-black text-black cursor-pointer hover:-translate-y-1 hover:-translate-x-1 hover:shadow-[4px_4px_0px_0px_#0D0D0D]'>
-						<option
-							value=''
-							disabled>
-							-- Klik untuk Memilih --
-						</option>
-						{mapelList.map((m) => (
-							<option
-								key={m.id || m.mapel}
-								value={m.mapel}>
-								{m.mapel}
-							</option>
-						))}
-					</select>
+					{/* Filter Mapel */}
+					<div className='bg-[#F6F4EF] border-2 border-[#18181B] rounded-2xl p-3.5 sm:p-4 shadow-[3px_3px_0px_0px_#18181B] flex flex-col sm:flex-row sm:items-end justify-between gap-3'>
+						<div className='flex-1 max-w-md'>
+							<label className='block text-[10px] font-black uppercase tracking-wider text-[#18181B]/75 mb-1.5'>
+								Pilih Mata Pelajaran
+							</label>
+							<div className='relative'>
+								<select
+									required
+									value={selectedMapel}
+									onChange={(e) => setSelectedMapel(e.target.value)}
+									className='neo-input !h-11 !py-2 !pr-9 appearance-none bg-white text-base sm:text-sm font-bold cursor-pointer w-full'>
+									<option value='' disabled>
+										-- Pilih Mata Pelajaran --
+									</option>
+									{mapelList.map((m) => (
+										<option key={m.id || m.mapel} value={m.mapel}>
+											{m.mapel}
+										</option>
+									))}
+								</select>
+								<ChevronDown className='w-4 h-4 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none text-[#18181B]' strokeWidth={2.5} />
+							</div>
+						</div>
+
+						{selectedMapel && (
+							<div className='flex items-center gap-2 flex-wrap'>
+								<span className='px-3 py-2 rounded-xl bg-white border-2 border-[#18181B] shadow-[2px_2px_0px_0px_#18181B] text-xs font-black text-[#18181B] inline-flex items-center gap-1.5'>
+									<History className='w-4 h-4' strokeWidth={2.5} />
+									<span>{loadingSesi ? 'Memuat sesi...' : `${daftarSesi.length} Sesi Terekam`}</span>
+								</span>
+							</div>
+						)}
+					</div>
 				</div>
+			</header>
 
-				{selectedMapel && (
-					<div className='mt-6 flex flex-col lg:flex-row gap-6 animate-in fade-in slide-in-from-bottom-4 duration-500'>
+			<div className='max-w-7xl mx-auto px-4 sm:px-6 pt-5'>
+				{!selectedMapel ? (
+					/* Empty State Sebelum Pilih Mapel + Quick-Pick Chips */
+					<div className='bg-white border-2 border-[#18181B] rounded-2xl shadow-[4px_4px_0px_0px_#18181B] p-6 sm:p-10 text-center'>
+						<div className='w-16 h-16 mx-auto rounded-2xl bg-[#F2CC8F] border-2 border-[#18181B] shadow-[3px_3px_0px_0px_#18181B] flex items-center justify-center mb-4 text-[#18181B]'>
+							<History className='w-8 h-8' strokeWidth={2.5} />
+						</div>
+						<h2 className='text-lg sm:text-xl font-black text-[#18181B]'>
+							Pilih Mata Pelajaran Terlebih Dahulu
+						</h2>
+						<p className='text-xs sm:text-sm font-medium text-[#18181B]/75 max-w-md mx-auto mt-1.5'>
+							Pilih mata pelajaran melalui dropdown di atas atau klik langsung salah satu mapel di bawah untuk membuka riwayat sesi kelas {namaKelas || 'ini'}.
+						</p>
+
+						{mapelList.length > 0 && (
+							<div className='mt-6 max-w-2xl mx-auto'>
+								<p className='text-[10px] font-black uppercase tracking-wider text-[#18181B]/60 mb-2.5'>
+									Akses Cepat Mata Pelajaran
+								</p>
+								<div className='flex flex-wrap items-center justify-center gap-2'>
+									{mapelList.map((m) => (
+										<button
+											key={m.id || m.mapel}
+											type='button'
+											onClick={() => setSelectedMapel(m.mapel)}
+											className='px-3.5 py-2 min-h-[40px] bg-[#F6F4EF] hover:bg-[#F2CC8F] text-[#18181B] border-2 border-[#18181B] rounded-xl shadow-[2px_2px_0px_0px_#18181B] hover:-translate-x-[1px] hover:-translate-y-[1px] hover:shadow-[3px_3px_0px_0px_#18181B] active:translate-x-[1px] active:translate-y-[1px] active:shadow-none transition-all text-xs font-black cursor-pointer'>
+											{m.mapel}
+										</button>
+									))}
+								</div>
+							</div>
+						)}
+					</div>
+				) : (
+					<div className='flex flex-col lg:flex-row gap-5 items-start'>
 						{/* SIDEBAR: Daftar Sesi */}
-						<div className='w-full lg:w-[320px] shrink-0'>
-							<div className='bg-white shadow-[6px_6px_0px_0px_#0D0D0D] border-[4px] border-black flex flex-col h-[300px] lg:h-[calc(100vh-140px)] overflow-hidden lg:sticky top-[80px]'>
-								<div className='p-5 border-b-[4px] border-black bg-[#C4F0EB] flex-shrink-0'>
-									<h2 className='text-2xl font-black text-black break-words uppercase'>{namaKelas}</h2>
-									<div className='text-sm text-black font-bold mt-1.5 flex items-center gap-1.5 flex-wrap'>
-										<div className='w-3 h-3 border-2 border-black bg-black'></div>
-										<span className='uppercase'>{selectedMapel}</span>
+						<aside className='w-full lg:w-[330px] shrink-0 lg:sticky lg:top-6'>
+							<div className='bg-white border-2 border-[#18181B] rounded-2xl shadow-[4px_4px_0px_0px_#18181B] overflow-hidden flex flex-col max-h-[340px] lg:max-h-[calc(100dvh-48px)]'>
+								<div className='p-4 border-b-2 border-[#18181B] bg-[#EDEAE2] shrink-0'>
+									<div className='flex items-center justify-between gap-2'>
+										<div className='min-w-0'>
+											<p className='text-[10px] font-black uppercase tracking-wider text-[#18181B]/65'>
+												Daftar Sesi • {namaKelas}
+											</p>
+											<h2 className='text-base font-black text-[#18181B] truncate'>
+												{selectedMapel}
+											</h2>
+										</div>
+										<span className='px-2.5 py-1 rounded-lg bg-[#F2CC8F] border-2 border-[#18181B] text-[11px] font-black text-[#18181B] shrink-0'>
+											{daftarSesi.length} Sesi
+										</span>
 									</div>
+
 									{/* Search Sesi */}
 									<div className='relative mt-3'>
+										<Search className='w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-[#18181B]/65 pointer-events-none' strokeWidth={2.5} />
 										<input
 											type='text'
-											placeholder='Cari sesi (tanggal/jam)...'
+											placeholder='Cari tanggal atau jam ke...'
 											value={searchSesi}
 											onChange={(e) => setSearchSesi(e.target.value)}
-											className='w-full pl-8 pr-7 py-2 bg-white border-[3px] border-black font-bold text-xs outline-none'
+											className='w-full h-10 pl-9 pr-8 bg-white border-2 border-[#18181B] rounded-xl font-bold text-base sm:text-xs text-[#18181B] outline-none focus:shadow-[2px_2px_0px_0px_#18181B] transition-all'
 										/>
-										<svg className='w-3.5 h-3.5 absolute left-2.5 top-3 text-black' fill='none' stroke='currentColor' viewBox='0 0 24 24'>
-											<path strokeLinecap='round' strokeLinejoin='round' strokeWidth={3} d='M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z' />
-										</svg>
 										{searchSesi && (
-											<button onClick={() => setSearchSesi('')} className='absolute right-2 top-2 text-black font-black text-xs'>✕</button>
+											<button
+												type='button'
+												onClick={() => setSearchSesi('')}
+												aria-label='Hapus pencarian sesi'
+												className='absolute right-2.5 top-1/2 -translate-y-1/2 w-6 h-6 rounded-md hover:bg-[#EDEAE2] flex items-center justify-center text-[#18181B] cursor-pointer'>
+												<X className='w-3.5 h-3.5' strokeWidth={2.5} />
+											</button>
 										)}
 									</div>
 								</div>
 
-								<div className='flex-1 overflow-y-auto p-4 space-y-3 bg-[#FFF5F0]'>
+								<div className='flex-1 overflow-y-auto p-3 space-y-2.5 bg-[#F6F4EF]'>
 									{loadingSesi ? (
-										<div className='py-8 text-center text-sm font-bold text-black uppercase'>Memuat daftar sesi...</div>
+										<div className='py-8 text-center text-xs font-black text-[#18181B]/70 uppercase tracking-wider'>
+											Memuat daftar sesi...
+										</div>
 									) : daftarSesi.length === 0 ? (
-										<div className='py-8 text-center flex flex-col items-center justify-center text-black'>
-											<svg
-												className='w-12 h-12 mb-3 text-black'
-												fill='none'
-												viewBox='0 0 24 24'
-												stroke='currentColor'>
-												<path
-													strokeLinecap='round'
-													strokeLinejoin='round'
-													strokeWidth={2}
-													d='M12 6v6m0 0v6m0-6h6m-6 0H6'
-												/>
-											</svg>
-											<p className='text-sm font-black uppercase'>Belum ada riwayat terekam.</p>
+										<div className='py-8 px-4 text-center flex flex-col items-center justify-center text-[#18181B]'>
+											<div className='w-12 h-12 rounded-xl bg-white border-2 border-[#18181B] flex items-center justify-center mb-2.5'>
+												<Calendar className='w-6 h-6 text-[#18181B]/70' strokeWidth={2.5} />
+											</div>
+											<p className='text-xs font-black uppercase'>Belum ada riwayat terekam</p>
+											<p className='text-[11px] font-medium text-[#18181B]/70 mt-1'>
+												Sesi absensi yang disimpan untuk mapel ini akan muncul di sini.
+											</p>
 										</div>
 									) : filteredSesi.length === 0 ? (
-										<div className='py-8 text-center text-xs font-bold text-black uppercase'>
-											Tidak ada sesi &quot;{searchSesi}&quot;
+										<div className='py-8 text-center text-xs font-bold text-[#18181B]/75'>
+											Tidak ada sesi yang cocok dengan &quot;{searchSesi}&quot;
 										</div>
 									) : (
 										filteredSesi.map((item, idx) => {
 											const isSelected = selectedTanggal === item.tanggal && selectedJamKe === item.jam_ke;
 											return (
 												<button
-													key={idx}
-													onClick={() => {
-														setSelectedTanggal(item.tanggal);
-														setSelectedJamKe(item.jam_ke);
-													}}
-													className={`w-full text-left p-4 border-[3px] border-black transition-transform duration-200 ${
-														isSelected ? 'bg-[#2F80ED] text-white shadow-[4px_4px_0px_0px_#0D0D0D] -translate-y-1 -translate-x-1' : 'bg-white text-black hover:-translate-y-1 hover:-translate-x-1 hover:shadow-[4px_4px_0px_0px_#0D0D0D]'
+													key={`${item.tanggal}-${item.jam_ke}-${idx}`}
+													type='button'
+													onClick={() => handleSelectSession(item)}
+													className={`w-full text-left p-3 rounded-xl border-2 border-[#18181B] transition-all cursor-pointer ${
+														isSelected
+															? 'bg-[#6C91BF] text-[#18181B] shadow-[3px_3px_0px_0px_#18181B] -translate-x-[1px] -translate-y-[1px]'
+															: 'bg-white text-[#18181B] shadow-[2px_2px_0px_0px_#18181B] hover:bg-[#FBF5E6] hover:-translate-x-[1px] hover:-translate-y-[1px] hover:shadow-[3px_3px_0px_0px_#18181B]'
 													}`}>
-													<div className='flex items-start justify-between'>
-														<div className='flex items-center gap-3'>
-															<div className={`w-10 h-10 border-[3px] border-black flex items-center justify-center ${isSelected ? 'bg-white text-[#2F80ED]' : 'bg-[#E2D4F0] text-black'}`}>
-																<svg
-																	className='w-6 h-6'
-																	fill='none'
-																	stroke='currentColor'
-																	viewBox='0 0 24 24'>
-																	<path
-																		strokeLinecap='round'
-																		strokeLinejoin='round'
-																		strokeWidth={3}
-																		d='M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z'
-																	/>
-																</svg>
+													<div className='flex items-center gap-3'>
+														<div className={`w-10 h-10 rounded-xl border-2 border-[#18181B] flex items-center justify-center shrink-0 ${isSelected ? 'bg-white text-[#18181B]' : 'bg-[#F2CC8F] text-[#18181B]'}`}>
+															<Calendar className='w-5 h-5' strokeWidth={2.5} />
+														</div>
+														<div className='min-w-0 flex-1'>
+															<div className='flex items-center justify-between gap-2'>
+																<span className='font-black text-sm text-[#18181B] truncate'>
+																	{new Date(item.tanggal).toLocaleDateString('id-ID', {
+																		weekday: 'short',
+																		day: 'numeric',
+																		month: 'short',
+																		year: 'numeric',
+																	})}
+																</span>
+																{isSelected && (
+																	<span className='px-1.5 py-0.5 rounded bg-white border border-[#18181B] text-[9px] font-black uppercase text-[#18181B] shrink-0'>
+																		Aktif
+																	</span>
+																)}
 															</div>
-															<div>
-																<div className={`font-black text-lg ${isSelected ? 'text-white' : 'text-black'}`}>
-																	{new Date(item.tanggal).toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' })}
-																</div>
-																<div className={`text-xs mt-0.5 font-bold uppercase tracking-widest flex items-center gap-1.5 flex-wrap ${isSelected ? 'text-white/90' : 'text-gray-700'}`}>
-																	<span>Jam Ke- {item.jam_ke}</span>
-																	{item.created_at && (
-																		<span className={`text-[10px] font-mono px-1.5 py-0.5 rounded border font-bold ${isSelected ? 'border-white bg-white/20 text-white' : 'border-black bg-yellow-100 text-black'}`}>
-																			🕒 {getTimeWIB(item.created_at)} WIB
-																		</span>
-																	)}
-																</div>
+															<div className='text-[11px] mt-1 font-bold flex items-center gap-1.5 flex-wrap text-[#18181B]/85'>
+																<span className={`px-2 py-0.5 rounded-md border border-[#18181B] font-black text-[10px] ${isSelected ? 'bg-white/90' : 'bg-[#EDEAE2]'}`}>
+																	Jam Ke-{item.jam_ke}
+																</span>
+																{item.created_at && (
+																	<span className={`px-2 py-0.5 rounded-md border border-[#18181B] font-bold text-[10px] inline-flex items-center gap-1 ${isSelected ? 'bg-white/80' : 'bg-[#FBF5E6]'}`}>
+																		<Clock className='w-3 h-3' strokeWidth={2.5} />
+																		<span>{getTimeWIB(item.created_at)} WIB</span>
+																	</span>
+																)}
 															</div>
 														</div>
 													</div>
@@ -458,227 +573,241 @@ export default function RiwayatAbsensiMapelPage() {
 									)}
 								</div>
 							</div>
-						</div>
+						</aside>
 
-						{/* KONTEN UTAMA: Form Edit Detail Sesi */}
-						<div className='flex-1'>
+						{/* KONTEN UTAMA: Editor Detail Sesi */}
+						<section ref={detailSectionRef} className='flex-1 min-w-0 w-full scroll-mt-4'>
 							{!selectedTanggal ? (
-								<div className='bg-white border-[4px] border-black shadow-[6px_6px_0px_0px_#0D0D0D] h-[calc(100vh-140px)] flex flex-col items-center justify-center text-center p-8'>
-									<div className='w-24 h-24 bg-[#E2D4F0] border-[4px] border-black flex items-center justify-center mb-6 shadow-[4px_4px_0px_0px_#0D0D0D]'>
-										<svg
-											className='w-12 h-12 text-black'
-											fill='none'
-											stroke='currentColor'
-											viewBox='0 0 24 24'>
-											<path
-												strokeLinecap='round'
-												strokeLinejoin='round'
-												strokeWidth={2}
-												d='M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2'
-											/>
-										</svg>
+								<div className='bg-white border-2 border-[#18181B] rounded-2xl shadow-[4px_4px_0px_0px_#18181B] p-8 sm:p-12 lg:min-h-[420px] flex flex-col items-center justify-center text-center'>
+									<div className='w-16 h-16 rounded-2xl bg-[#EDEAE2] border-2 border-[#18181B] shadow-[3px_3px_0px_0px_#18181B] flex items-center justify-center mb-4 text-[#18181B]'>
+										<FileText className='w-8 h-8' strokeWidth={2.5} />
 									</div>
-									<h3 className='text-2xl font-black text-black mb-2 uppercase'>Pilih Sesi Rekaman</h3>
-									<p className='text-black font-bold max-w-sm'>Pilih absensi dari daftar di sebelah kiri untuk melihat, mengedit kehadiran, mengganti tanggal, atau menghapus sesi secara permanen.</p>
+									<h3 className='text-lg sm:text-xl font-black text-[#18181B]'>
+										Pilih Sesi Rekaman
+									</h3>
+									<p className='text-xs sm:text-sm font-medium text-[#18181B]/75 max-w-sm mt-1.5'>
+										Pilih salah satu tanggal sesi di daftar sesi untuk melihat, mengubah status kehadiran siswa, mengganti tanggal/jam, atau menghapus sesi.
+									</p>
 								</div>
 							) : (
-								<div className='bg-white border-[4px] border-black shadow-[6px_6px_0px_0px_#0D0D0D] overflow-hidden animate-in fade-in slide-in-from-bottom-4 duration-300'>
-									{/* Header Form Detail */}
-									<div className='border-b-[4px] border-black bg-[#FFE8DC] p-6 sm:p-8 relative'>
-										<div className='flex flex-col xl:flex-row xl:items-start justify-between gap-6'>
-											<div className='flex-1 max-w-2xl'>
-												<h3 className='text-2xl font-black text-black mb-4 uppercase'>Pengaturan Data Sesi Kemarin</h3>
-												<div className='flex flex-col sm:flex-row gap-4'>
-													<div className='flex-1'>
-														<label className='block text-sm font-black text-black uppercase tracking-wider mb-1.5'>Ubah Tanggal Sesi</label>
-														<input
-															type='date'
-															value={tanggalEdit}
-															onChange={(e) => setTanggalEdit(e.target.value)}
-															className='w-full px-4 py-2.5 bg-white border-[3px] border-black rounded-none focus:outline-none focus:shadow-[4px_4px_0px_0px_#0D0D0D] transition-all font-bold text-black'
-														/>
+								<div className='space-y-4'>
+									{/* Header Metadata Sesi + Tombol Aksi */}
+									<div className='bg-white border-2 border-[#18181B] rounded-2xl shadow-[4px_4px_0px_0px_#18181B] overflow-hidden'>
+										<div className='border-b-2 border-[#18181B] bg-[#EDEAE2] p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3'>
+											<div>
+												<p className='text-[10px] font-black uppercase tracking-wider text-[#18181B]/65'>
+													Detail & Edit Sesi • Kelas {namaKelas}
+												</p>
+												<h3 className='text-base sm:text-lg font-black text-[#18181B] mt-0.5'>
+													{selectedMapel}
+												</h3>
+											</div>
+
+											<div className='flex items-center gap-2.5 flex-wrap'>
+												<button
+													type='button'
+													onClick={handleSimpan}
+													disabled={saving}
+													className='flex-1 sm:flex-none inline-flex items-center justify-center gap-2 px-4 py-2.5 min-h-[44px] bg-[#52B788] hover:bg-[#419e73] text-[#18181B] border-2 border-[#18181B] rounded-xl shadow-[3px_3px_0px_0px_#18181B] hover:-translate-x-[1px] hover:-translate-y-[1px] hover:shadow-[4px_4px_0px_0px_#18181B] active:translate-x-[1px] active:translate-y-[1px] active:shadow-none font-black text-xs sm:text-sm uppercase transition-all disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer'>
+													<Save className='w-4 h-4' strokeWidth={2.5} />
+													<span>{saving ? 'Menyimpan...' : 'Simpan'}</span>
+												</button>
+
+												<button
+													type='button'
+													onClick={handleHapusSesi}
+													disabled={saving}
+													className='flex-1 sm:flex-none inline-flex items-center justify-center gap-2 px-4 py-2.5 min-h-[44px] bg-[#E07A5F] hover:bg-[#d3674b] text-[#18181B] border-2 border-[#18181B] rounded-xl shadow-[3px_3px_0px_0px_#18181B] hover:-translate-x-[1px] hover:-translate-y-[1px] hover:shadow-[4px_4px_0px_0px_#18181B] active:translate-x-[1px] active:translate-y-[1px] active:shadow-none font-black text-xs sm:text-sm uppercase transition-all disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer'>
+													<Trash2 className='w-4 h-4' strokeWidth={2.5} />
+													<span>Hapus Sesi</span>
+												</button>
+											</div>
+										</div>
+
+										<div className='p-4 sm:p-5 grid grid-cols-1 sm:grid-cols-2 gap-3.5 bg-white'>
+											<div>
+												<label className='block text-[10px] font-black uppercase tracking-wider text-[#18181B]/75 mb-1'>
+													Ubah Tanggal Sesi
+												</label>
+												<input
+													type='date'
+													value={tanggalEdit}
+													onChange={(e) => setTanggalEdit(e.target.value)}
+													className='neo-input !h-11 !py-2 bg-[#F6F4EF] focus:bg-white text-base sm:text-sm font-bold w-full'
+												/>
+											</div>
+											<div>
+												<label className='block text-[10px] font-black uppercase tracking-wider text-[#18181B]/75 mb-1'>
+													Ubah Jam Ke
+												</label>
+												<input
+													type='text'
+													placeholder='Contoh: 1-2'
+													value={jamKeEdit}
+													onChange={(e) => setJamKeEdit(e.target.value)}
+													className='neo-input !h-11 !py-2 bg-[#F6F4EF] focus:bg-white text-base sm:text-sm font-bold w-full'
+												/>
+											</div>
+										</div>
+									</div>
+
+									{/* Toolbar Search Siswa + Live Summary */}
+									{siswaList.length === 0 ? (
+										<div className='bg-white border-2 border-[#18181B] rounded-2xl shadow-[3px_3px_0px_0px_#18181B] p-8 text-center text-sm font-black text-[#18181B] uppercase'>
+											Tidak ada siswa di kelas ini.
+										</div>
+									) : (
+										<>
+											<div className='bg-white border-2 border-[#18181B] rounded-2xl p-3.5 shadow-[3px_3px_0px_0px_#18181B] flex flex-col sm:flex-row sm:items-center justify-between gap-3'>
+												<div className='relative flex-1'>
+													<Search className='w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-[#18181B]/65 pointer-events-none' strokeWidth={2.5} />
+													<input
+														type='text'
+														placeholder='Cari nama atau NIS siswa...'
+														value={searchSiswa}
+														onChange={(e) => setSearchSiswa(e.target.value)}
+														className='w-full h-11 pl-9 pr-9 bg-[#F6F4EF] focus:bg-white border-2 border-[#18181B] rounded-xl font-bold text-base sm:text-sm text-[#18181B] outline-none transition-all'
+													/>
+													{searchSiswa && (
+														<button
+															type='button'
+															onClick={() => setSearchSiswa('')}
+															aria-label='Hapus pencarian siswa'
+															className='absolute right-2.5 top-1/2 -translate-y-1/2 w-7 h-7 rounded-lg hover:bg-[#EDEAE2] flex items-center justify-center text-[#18181B] cursor-pointer'>
+															<X className='w-4 h-4' strokeWidth={2.5} />
+														</button>
+													)}
+												</div>
+
+												<div className='flex items-center justify-between sm:justify-end gap-2 flex-wrap'>
+													<div className='flex items-center gap-1.5 text-[11px] font-black'>
+														<span className='px-2 py-1 rounded-lg border-2 border-[#18181B] bg-[#52B788]/30 text-[#18181B]'>
+															H: {liveSummary.h}
+														</span>
+														<span className='px-2 py-1 rounded-lg border-2 border-[#18181B] bg-[#F2CC8F]/60 text-[#18181B]'>
+															S: {liveSummary.s}
+														</span>
+														<span className='px-2 py-1 rounded-lg border-2 border-[#18181B] bg-[#6C91BF]/30 text-[#18181B]'>
+															I: {liveSummary.i}
+														</span>
+														<span className='px-2 py-1 rounded-lg border-2 border-[#18181B] bg-[#E07A5F]/35 text-[#18181B]'>
+															A: {liveSummary.a}
+														</span>
 													</div>
-													<div className='flex-1'>
-														<label className='block text-sm font-black text-black uppercase tracking-wider mb-1.5'>Ubah Jam Ke</label>
-														<input
-															type='text'
-															placeholder='Contoh: 1-2'
-															value={jamKeEdit}
-															onChange={(e) => setJamKeEdit(e.target.value)}
-															className='w-full px-4 py-2.5 bg-white border-[3px] border-black rounded-none focus:outline-none focus:shadow-[4px_4px_0px_0px_#0D0D0D] transition-all font-bold text-black'
-														/>
-													</div>
+													<span className='px-2.5 py-1 rounded-lg border-2 border-[#18181B] bg-[#EDEAE2] text-[11px] font-black text-[#18181B]'>
+														{searchSiswa.trim() ? `${filteredSiswa.length}/${siswaList.length}` : `${siswaList.length} Siswa`}
+													</span>
 												</div>
 											</div>
 
-											{/* Tampilan Action Buttons */}
-											<div className='flex gap-3 sm:flex-row xl:flex-col sm:min-w-[160px] pt-2 xl:pt-0'>
-												<button
-													onClick={handleSimpan}
-													disabled={saving}
-													className='flex-1 xl:flex-none flex items-center justify-center gap-2 px-6 py-3 bg-[#2F80ED] text-white border-[3px] border-black font-black uppercase transition-all disabled:opacity-50 disabled:cursor-not-allowed hover:-translate-y-1 hover:-translate-x-1 hover:shadow-[4px_4px_0px_0px_#0D0D0D]'>
-													{saving ? (
-														<div className='w-5 h-5 border-[3px] border-white/30 border-t-white rounded-none animate-spin'></div>
-													) : (
-														<>
-															<svg
-																className='w-6 h-6'
-																fill='none'
-																stroke='currentColor'
-																viewBox='0 0 24 24'>
-																<path
-																	strokeLinecap='round'
-																	strokeLinejoin='round'
-																	strokeWidth={3}
-																	d='M5 13l4 4L19 7'
-																/>
-															</svg>
-															<span>Simpan</span>
-														</>
-													)}
-												</button>
-
-												<button
-													onClick={handleHapusSesi}
-													disabled={saving}
-													className='flex-1 xl:flex-none flex items-center justify-center gap-2 px-6 py-3 bg-[#E8451A] text-white border-[3px] border-black font-black uppercase transition-all disabled:opacity-50 disabled:cursor-not-allowed hover:-translate-y-1 hover:-translate-x-1 hover:shadow-[4px_4px_0px_0px_#0D0D0D]'>
-													<svg
-														className='w-6 h-6'
-														fill='none'
-														stroke='currentColor'
-														viewBox='0 0 24 24'>
-														<path
-															strokeLinecap='round'
-															strokeLinejoin='round'
-															strokeWidth={3}
-															d='M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16'
-														/>
-													</svg>
-													<span>Hapus</span>
-												</button>
-											</div>
-										</div>
-									</div>
-
-									{/* Daftar Siswa dan Absensinya */}
-									<div className='p-4 sm:p-6 lg:p-8 bg-white'>
-										<div className='bg-white border-[4px] border-black overflow-hidden'>
-											{siswaList.length === 0 ? (
-												<div className='p-8 text-center text-black font-black uppercase'>Tidak ada siswa di kelas ini.</div>
+											{/* Daftar Kartu Siswa (Responsif, Bebas Horizontal Scroll) */}
+											{filteredSiswa.length === 0 ? (
+												<div className='bg-white border-2 border-[#18181B] rounded-2xl shadow-[3px_3px_0px_0px_#18181B] p-8 text-center text-sm font-black text-[#18181B]'>
+													Tidak ada siswa yang cocok dengan &quot;{searchSiswa}&quot;
+												</div>
 											) : (
-												<>
-													{/* Search Siswa Toolbar */}
-													<div className='p-4 bg-[#FFE8DC] border-b-[4px] border-black flex flex-col sm:flex-row sm:items-center justify-between gap-3'>
-														<div className='relative flex-1 max-w-md'>
-															<input
-																type='text'
-																placeholder='Cari nama atau NIS siswa...'
-																value={searchSiswa}
-																onChange={(e) => setSearchSiswa(e.target.value)}
-																className='w-full pl-9 pr-8 py-2 bg-white border-[3px] border-black font-bold text-xs outline-none focus:shadow-[3px_3px_0px_0px_#0D0D0D]'
-															/>
-															<svg className='w-4 h-4 absolute left-2.5 top-2.5 text-black' fill='none' stroke='currentColor' viewBox='0 0 24 24'>
-																<path strokeLinecap='round' strokeLinejoin='round' strokeWidth={3} d='M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z' />
-															</svg>
-															{searchSiswa && (
-																<button onClick={() => setSearchSiswa('')} className='absolute right-2 top-2 text-black font-black text-xs'>✕</button>
-															)}
-														</div>
-														<div className='text-xs font-black uppercase text-black bg-white border-[2px] border-black px-3 py-1.5 shadow-[2px_2px_0px_0px_#0D0D0D]'>
-															{searchSiswa.trim() ? `Menampilkan ${filteredSiswa.length} dari ${siswaList.length} siswa` : `Total ${siswaList.length} siswa`}
-														</div>
-													</div>
+												<div className='space-y-3'>
+													{filteredSiswa.map((siswa, idx) => {
+														const currentVal = absensiMap[siswa.id] || { status: 'Hadir', keterangan: '' };
+														const currentNorm = normStatus(currentVal.status);
+														const activeOpt = STATUS_OPTIONS.find((o) => normStatus(o.val) === currentNorm) || STATUS_OPTIONS[0];
 
-													{filteredSiswa.length === 0 ? (
-														<div className='p-8 text-center text-black font-black uppercase text-sm'>
-															Tidak ada siswa yang cocok dengan &quot;{searchSiswa}&quot;
-														</div>
-													) : (
-														<div className='overflow-x-auto'>
-															<table className='w-full min-w-[500px]'>
-																<thead>
-																	<tr className='bg-[#C4F0EB] border-b-[4px] border-black'>
-																		<th className='px-4 sm:px-6 py-4 text-left text-sm font-black text-black uppercase tracking-wider w-[40%] border-r-[4px] border-black'>Data Siswa</th>
-																		<th className='px-4 sm:px-6 py-4 text-left text-sm font-black text-black uppercase tracking-wider'>Kehadiran & Keterangan</th>
-																	</tr>
-																</thead>
-																<tbody className='divide-y-[4px] divide-black'>
-																	{filteredSiswa.map((siswa, idx) => {
-																		const currentVal = absensiMap[siswa.id] || { status: 'Hadir', keterangan: '' };
+														return (
+															<div
+																key={siswa.id}
+																className='bg-white border-2 border-[#18181B] rounded-2xl p-3.5 sm:p-4 shadow-[3px_3px_0px_0px_#18181B] transition-colors'>
+																{/* Header Kartu Siswa */}
+																<div className='flex items-start justify-between gap-2.5 mb-3'>
+																	<div className='flex items-start gap-2.5 min-w-0'>
+																		<div className='w-8 h-8 rounded-lg border-2 border-[#18181B] bg-[#F2CC8F] text-[#18181B] flex items-center justify-center font-black text-xs shrink-0 shadow-[2px_2px_0px_0px_#18181B]'>
+																			{idx + 1}
+																		</div>
+																		<div className='min-w-0'>
+																			<p className='font-black text-sm sm:text-base text-[#18181B] leading-snug break-words'>
+																				{siswa.nama_lengkap}
+																			</p>
+																			<p className='text-[11px] font-bold text-[#18181B]/65 mt-0.5'>
+																				NIS: {siswa.nis || '-'}
+																			</p>
+																		</div>
+																	</div>
 
+																	<span className={`px-2.5 py-1 rounded-lg border-2 border-[#18181B] text-[10px] font-black uppercase shrink-0 text-[#18181B] ${activeOpt.chipBg}`}>
+																		{activeOpt.label}
+																	</span>
+																</div>
+
+																{/* Grid 4 Tombol Status */}
+																<div className='grid grid-cols-4 gap-2'>
+																	{STATUS_OPTIONS.map((opt) => {
+																		const isSelected = currentNorm === normStatus(opt.val);
 																		return (
-																			<tr
-																				key={siswa.id}
-																				className='hover:bg-gray-100 transition-colors group'>
-																				{/* Info Siswa */}
-																				<td className='px-4 sm:px-6 py-4 align-top border-r-[4px] border-black'>
-																					<div className='flex items-center gap-4'>
-																						<div className='w-10 h-10 border-[3px] border-black bg-[#E2D4F0] text-black flex items-center justify-center font-black shadow-[2px_2px_0px_0px_#0D0D0D] flex-shrink-0'>
-																							{idx + 1}
-																						</div>
-																						<div>
-																							<p className='font-black text-black text-lg group-hover:text-[#2F80ED] transition-colors'>{siswa.nama_lengkap}</p>
-																							<p className='text-xs font-bold text-gray-600 mt-0.5 uppercase tracking-widest'>NIS: {siswa.nis || '-'}</p>
-																						</div>
-																					</div>
-																				</td>
-
-																				{/* Edit Absensi UI */}
-																				<td className='px-4 sm:px-6 py-4'>
-																					<div className='flex flex-wrap gap-3 mb-3'>
-																						{[
-																							{ val: 'Hadir', label: 'Hadir', activeBg: 'bg-[#00A693]', activeText: 'text-white' },
-																							{ val: 'Izin', label: 'Izin', activeBg: 'bg-[#2F80ED]', activeText: 'text-white' },
-																							{ val: 'Sakit', label: 'Sakit', activeBg: 'bg-[#F5C518]', activeText: 'text-black' },
-																							{ val: 'Alpa', label: 'Alpa', activeBg: 'bg-[#E8451A]', activeText: 'text-white' },
-																						].map((opt) => {
-																							const isSelected = currentVal.status === opt.val || (opt.val === 'Alpa' && currentVal.status === 'Alpha');
-																							return (
-																								<label
-																									key={opt.val}
-																									className={`relative flex items-center justify-center px-4 py-2 border-[3px] border-black font-black uppercase cursor-pointer transition-transform duration-200 ${
-																										isSelected ? `${opt.activeBg} ${opt.activeText} shadow-[4px_4px_0px_0px_#0D0D0D] -translate-y-1 -translate-x-1` : 'bg-white text-black hover:bg-gray-50 hover:-translate-y-1 hover:-translate-x-1 hover:shadow-[4px_4px_0px_0px_#0D0D0D]'
-																									}`}>
-																									<input
-																										type='radio'
-																										name={`status-${siswa.id}`}
-																										value={opt.val}
-																										checked={isSelected}
-																										onChange={(e) => handleStatusChange(siswa.id, e.target.value)}
-																										className='sr-only'
-																									/>
-																									<span>{opt.label}</span>
-																								</label>
-																							);
-																						})}
-																					</div>
-
-																					{/* Input Keterangan */}
-																					<input
-																						type='text'
-																						placeholder='Keterangan (Opsional / Alasan Sakit)'
-																						value={currentVal.keterangan || ''}
-																						onChange={(e) => handleKeteranganChange(siswa.id, e.target.value)}
-																						className='w-full mt-2 text-sm font-bold text-black px-4 py-3 bg-white border-[3px] border-black rounded-none focus:outline-none focus:shadow-[4px_4px_0px_0px_#0D0D0D] transition-all'
-																					/>
-																				</td>
-																			</tr>
+																			<label
+																				key={opt.val}
+																				className={`relative flex items-center justify-center min-h-[44px] px-2 py-2 rounded-xl border-2 border-[#18181B] font-black text-xs uppercase cursor-pointer transition-all select-none ${
+																					isSelected
+																						? `${opt.activeBg} text-[#18181B] shadow-[2px_2px_0px_0px_#18181B] -translate-x-[1px] -translate-y-[1px]`
+																						: 'bg-[#F6F4EF] text-[#18181B] hover:bg-white'
+																				}`}>
+																				<input
+																					type='radio'
+																					name={`status-${siswa.id}`}
+																					value={opt.val}
+																					checked={isSelected}
+																					onChange={(e) => handleStatusChange(siswa.id, e.target.value)}
+																					className='sr-only'
+																				/>
+																				<span>{opt.label}</span>
+																			</label>
 																		);
 																	})}
-																</tbody>
-															</table>
-														</div>
-													)}
-												</>
+																</div>
+
+																{/* Input Keterangan */}
+																<input
+																	type='text'
+																	placeholder='Keterangan (opsional / alasan)...'
+																	value={currentVal.keterangan || ''}
+																	onChange={(e) => handleKeteranganChange(siswa.id, e.target.value)}
+																	className='w-full mt-2.5 h-10 px-3 bg-[#F6F4EF] focus:bg-white border-2 border-[#18181B] rounded-xl text-base sm:text-xs font-bold text-[#18181B] placeholder:text-[#18181B]/45 outline-none transition-all'
+																/>
+															</div>
+														);
+													})}
+												</div>
 											)}
-										</div>
-									</div>
+										</>
+									)}
 								</div>
 							)}
-						</div>
+						</section>
 					</div>
 				)}
 			</div>
+
+			{/* Floating Save Bar di Bawah saat Detail Sesi Terbuka */}
+			{selectedMapel && selectedTanggal && siswaList.length > 0 && (
+				<div className='neo-floating-bar bg-white'>
+					<div className='max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-3'>
+						<div className='flex items-center gap-1.5 text-xs font-black text-[#18181B]'>
+							<span className='hidden sm:inline text-[#18181B]/70 mr-1'>Ringkasan:</span>
+							<span className='px-2 py-1 rounded-lg border-2 border-[#18181B] bg-[#52B788]/30'>H {liveSummary.h}</span>
+							<span className='px-2 py-1 rounded-lg border-2 border-[#18181B] bg-[#F2CC8F]/60'>S {liveSummary.s}</span>
+							<span className='px-2 py-1 rounded-lg border-2 border-[#18181B] bg-[#6C91BF]/30'>I {liveSummary.i}</span>
+							<span className='px-2 py-1 rounded-lg border-2 border-[#18181B] bg-[#E07A5F]/35'>A {liveSummary.a}</span>
+						</div>
+
+						<button
+							type='button'
+							onClick={handleSimpan}
+							disabled={saving}
+							className='flex-1 sm:flex-none inline-flex items-center justify-center gap-2 px-5 py-2.5 min-h-[44px] bg-[#52B788] hover:bg-[#419e73] text-[#18181B] border-2 border-[#18181B] rounded-xl shadow-[3px_3px_0px_0px_#18181B] hover:-translate-x-[1px] hover:-translate-y-[1px] hover:shadow-[4px_4px_0px_0px_#18181B] active:translate-x-[1px] active:translate-y-[1px] active:shadow-none font-black text-xs sm:text-sm uppercase transition-all disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer'>
+							<Save className='w-4 h-4' strokeWidth={2.5} />
+							<span>{saving ? 'Menyimpan...' : 'Simpan Perubahan'}</span>
+						</button>
+					</div>
+				</div>
+			)}
 		</main>
 	);
 }

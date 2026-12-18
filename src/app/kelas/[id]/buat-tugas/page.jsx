@@ -901,7 +901,7 @@ export default function BuatTugasKelasPage() {
 	}
 
 	return (
-		<div className='min-h-screen bg-[var(--background)] pb-32'>
+		<div className='min-h-screen bg-[var(--background)] pb-40 md:pb-28'>
 			{/* Header Gradient */}
 			<div className='bg-[#F5C518] border-b-4 border-[#0D0D0D] pb-12 pt-8 px-4 sm:px-8 shadow-[0px_4px_0px_0px_rgba(0,0,0,0.05)]'>
 				<div className='max-w-6xl mx-auto'>
@@ -1506,7 +1506,7 @@ export default function BuatTugasKelasPage() {
 
 						{/* Floating Action Button / Save Button */}
 						{!selectedTugasId && (
-							<div className='fixed bottom-0 left-0 right-0 p-4 bg-[#FFF5F0] border-t-4 border-[#0D0D0D] z-30 flex justify-end shadow-[0px_-4px_0px_0px_rgba(0,0,0,0.05)]'>
+							<div className='neo-floating-bar bg-[#FFF5F0] flex justify-end'>
 								<button
 									onClick={handleSimpanMassal}
 									disabled={saving}

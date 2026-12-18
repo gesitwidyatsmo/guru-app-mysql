@@ -2,6 +2,10 @@
 
 import { useEffect, useState } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
+import { fetchWithRetry, isAbortError } from '@/lib/fetchUtils';
+
+// Halaman yang bebas diakses meskipun Guru belum memiliki jadwal KBM atau bersifat publik
+const ALLOWED_PATHS = ['/kelas', '/mapel', '/profil', '/pengaturan', '/login', '/berkas', '/pemeliharaan', '/offline', '/soal'];
 
 export default function KbmBlocker() {
 	const pathname = usePathname();
@@ -9,13 +13,25 @@ export default function KbmBlocker() {
 	const [isBlocked, setIsBlocked] = useState(false);
 	const [loading, setLoading] = useState(true);
 
+	const isAllowed = Boolean(pathname && ALLOWED_PATHS.some((path) => pathname.startsWith(path)));
+
 	useEffect(() => {
+		if (isAllowed) {
+			setIsBlocked(false);
+			setLoading(false);
+			return undefined;
+		}
+
 		let isMounted = true;
+		const controller = new AbortController();
 
 		const checkAccess = async () => {
 			setLoading(true);
 			try {
-				const resAuth = await fetch('/api/auth/me', { cache: 'no-store' });
+				const resAuth = await fetchWithRetry('/api/auth/me', {
+					cache: 'no-store',
+					signal: controller.signal,
+				});
 				if (!resAuth.ok) {
 					if (isMounted) {
 						setIsBlocked(false);
@@ -35,7 +51,10 @@ export default function KbmBlocker() {
 				}
 
 				// Fetch KBM
-				const res = await fetch('/api/kbm/mandiri');
+				const res = await fetchWithRetry('/api/kbm/mandiri', {
+					cache: 'no-store',
+					signal: controller.signal,
+				});
 				if (res.ok) {
 					const data = await res.json();
 					if (data && data.length === 0) {
@@ -47,7 +66,12 @@ export default function KbmBlocker() {
 					if (isMounted) setIsBlocked(false);
 				}
 			} catch (err) {
-				console.error('Error KBM Blocker:', err);
+				if (isAbortError(err) || controller.signal.aborted || !isMounted) {
+					return;
+				}
+				// Jangan memblokir UI atau memicu console TypeError overlay bila koneksi gagal sesaat
+				console.warn('KBM Blocker gagal memeriksa akses:', err?.message || 'Koneksi terputus');
+				if (isMounted) setIsBlocked(false);
 			} finally {
 				if (isMounted) setLoading(false);
 			}
@@ -57,17 +81,12 @@ export default function KbmBlocker() {
 
 		return () => {
 			isMounted = false;
+			controller.abort();
 		};
-	}, [pathname]); // Check ulang tiap ganti halaman
+	}, [pathname, isAllowed]);
 
 	// Jika tidak diblokir atau masih loading profile, jangan tampilkan apa-apa
-	if (loading || !isBlocked) return null;
-
-	// Tentukan halaman mana saja yang bebas diakses meskipun belum punya KBM
-	const allowedPaths = ['/kelas', '/mapel', '/profil', '/pengaturan', '/login', '/berkas'];
-	const isAllowed = allowedPaths.some(path => pathname.startsWith(path));
-
-	if (isAllowed) return null;
+	if (loading || !isBlocked || isAllowed) return null;
 
 	// Tampilan Pemblokir
 	return (

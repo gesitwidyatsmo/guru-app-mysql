@@ -221,7 +221,7 @@ export default function DetailNilaiPage() {
 	}
 
 	return (
-		<div className='min-h-screen bg-[#FFF5F0] bg-[url("data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iMjAiIGhlaWdodD0iMjAiIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyI+PGNpcmNsZSBjeD0iMiIgY3k9IjIiIHI9IjEiIGZpbGw9IiMwMDAwMDAiIGZpbGwtb3BhY2l0eT0iMC4xIi8+PC9zdmc+")] pb-20 font-sans'>
+		<div className='min-h-screen bg-[#FFF5F0] bg-[url("data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iMjAiIGhlaWdodD0iMjAiIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyI+PGNpcmNsZSBjeD0iMiIgY3k9IjIiIHI9IjEiIGZpbGw9IiMwMDAwMDAiIGZpbGwtb3BhY2l0eT0iMC4xIi8+PC9zdmc+")] pb-40 md:pb-28 font-sans'>
 			{/* Header Brutalist */}
 			<div className='bg-[#00A693] border-b-[4px] border-[#0D0D0D] pb-16 pt-10 px-4 sm:px-8 relative overflow-hidden'>
 				<div className='absolute top-4 right-10 w-24 h-24 bg-[#FF90E8] border-[4px] border-[#0D0D0D] rounded-full shadow-[4px_4px_0px_0px_#0D0D0D] hidden md:block'></div>
@@ -397,7 +397,7 @@ export default function DetailNilaiPage() {
 			</div>
             
             {/* Tombol Aksi Float Bawah */}
-			<div className='fixed bottom-0 left-0 right-0 p-4 bg-white border-t-[4px] border-[#0D0D0D] z-50'>
+			<div className='neo-floating-bar bg-white'>
 				<div className='max-w-4xl mx-auto flex flex-col sm:flex-row gap-4 justify-end'>
 					<button
 						onClick={handleDelete}

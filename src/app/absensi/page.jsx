@@ -9,7 +9,32 @@ import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import { fetchSchoolProfile, drawKopSuratPDF, DEFAULT_PROFIL_SEKOLAH } from '@/lib/pdfKopSurat';
 import Loader from '../components/loading';
-import ButtonBack from '../components/button/ButtonBack';
+import {
+	AlertTriangle,
+	ArrowLeft,
+	ArrowUpRight,
+	Ban,
+	Calendar,
+	CheckCircle2,
+	ChevronDown,
+	Clock,
+	Eye,
+	FileText,
+	GraduationCap,
+	History,
+	Info,
+	MapPin,
+	Pencil,
+	Plus,
+	RotateCcw,
+	Save,
+	Scissors,
+	Search,
+	ShieldCheck,
+	Trash2,
+	X,
+	Zap,
+} from 'lucide-react';
 import { useAcademic } from '@/context/AcademicContext';
 import AcademicPeriodChip, { ArchiveBanner } from '@/app/components/AcademicPeriodChip';
 import { getTodayDateString, syncServerClockFromResponse } from '@/lib/dateUtils';
@@ -68,20 +93,20 @@ export default function AbsensiMapelPage() {
 	// MODE: 'input' (Form Input), 'edit' (Form Edit), 'rekap' (Tampilan Tabel Hasil)
 	const [mode, setMode] = useState('input');
 
-	// Helper status colors
+	// Helper status colors (Nordic Calm Neobrutalism)
 	const getStatusClasses = (warna, active) => {
-		const base = 'px-4 py-2 rounded-xl font-bold text-sm transition-all border-2 border-[#0D0D0D] flex items-center justify-center';
+		const base = 'min-h-[44px] px-3 py-2 rounded-xl font-black text-sm transition-all border-2 border-[#18181B] flex items-center justify-center cursor-pointer';
 		if (active) {
-			const activeStyle = 'translate-x-[2px] translate-y-[2px] shadow-none';
+			const activeStyle = 'translate-x-[1px] translate-y-[1px] shadow-none';
 			switch (warna) {
-				case 'green': return `${base} bg-[#00A693] text-white ${activeStyle}`;
-				case 'yellow': return `${base} bg-[#F5C518] text-[#0D0D0D] ${activeStyle}`;
-				case 'blue': return `${base} bg-[#2F80ED] text-white ${activeStyle}`;
-				case 'red': return `${base} bg-[#E8451A] text-white ${activeStyle}`;
-				default: return `${base} bg-[#0D0D0D] text-white ${activeStyle}`;
+				case 'green': return `${base} bg-[#52B788] text-[#18181B] ${activeStyle}`;
+				case 'yellow': return `${base} bg-[#F2CC8F] text-[#18181B] ${activeStyle}`;
+				case 'blue': return `${base} bg-[#6C91BF] text-[#18181B] ${activeStyle}`;
+				case 'red': return `${base} bg-[#E07A5F] text-[#18181B] ${activeStyle}`;
+				default: return `${base} bg-[#18181B] text-white ${activeStyle}`;
 			}
 		}
-		return `${base} bg-white text-[#0D0D0D] shadow-[3px_3px_0px_0px_#0D0D0D] hover:shadow-[4px_4px_0px_0px_#0D0D0D] hover:-translate-y-[1px] hover:-translate-x-[1px]`;
+		return `${base} bg-white text-[#18181B] shadow-[2px_2px_0px_0px_#18181B] hover:bg-[#F6F4EF] hover:-translate-y-[1px] hover:-translate-x-[1px] hover:shadow-[3px_3px_0px_0px_#18181B]`;
 	};
 
 	// Helper Badge untuk Tabel Rekap
@@ -89,13 +114,13 @@ export default function AbsensiMapelPage() {
 		const s = statusList.find((sl) => sl.label === status);
 		const warna = s ? s.warna : 'gray';
 
-		const style = 'px-3 py-1 rounded-md text-xs font-bold uppercase tracking-wide border-2 border-[#0D0D0D] shadow-[2px_2px_0px_0px_#0D0D0D] inline-block';
+		const style = 'px-3 py-1 rounded-lg text-xs font-black uppercase tracking-wide border-2 border-[#18181B] shadow-[2px_2px_0px_0px_#18181B] inline-block';
 		switch (warna) {
-			case 'green': return <span className={`${style} bg-[#00A693] text-white`}>Hadir</span>;
-			case 'yellow': return <span className={`${style} bg-[#F5C518] text-[#0D0D0D]`}>Sakit</span>;
-			case 'blue': return <span className={`${style} bg-[#2F80ED] text-white`}>Izin</span>;
-			case 'red': return <span className={`${style} bg-[#E8451A] text-white`}>Alpha</span>;
-			default: return <span className={`${style} bg-[#E8E8E8] text-[#0D0D0D]`}>{status}</span>;
+			case 'green': return <span className={`${style} bg-[#52B788] text-[#18181B]`}>Hadir</span>;
+			case 'yellow': return <span className={`${style} bg-[#F2CC8F] text-[#18181B]`}>Sakit</span>;
+			case 'blue': return <span className={`${style} bg-[#6C91BF] text-[#18181B]`}>Izin</span>;
+			case 'red': return <span className={`${style} bg-[#E07A5F] text-[#18181B]`}>Alpha</span>;
+			default: return <span className={`${style} bg-[#EDEAE2] text-[#18181B]`}>{status}</span>;
 		}
 	};
 
@@ -204,6 +229,22 @@ export default function AbsensiMapelPage() {
 			const ket = absensi[s.id]?.keterangan || '';
 			return ket.startsWith('[Surat Satpam:');
 		});
+	}, [siswaKelasIni, absensi]);
+
+	// Ringkasan live jumlah H/S/I/A pada form absensi
+	const liveSummary = useMemo(() => {
+		let h = 0;
+		let s = 0;
+		let i = 0;
+		let a = 0;
+		siswaKelasIni.forEach((siswa) => {
+			const st = normStatus(absensi[siswa.id]?.status || 'Hadir');
+			if (st === 'hadir') h++;
+			else if (st === 'sakit') s++;
+			else if (st === 'izin') i++;
+			else if (st === 'alfa') a++;
+		});
+		return { h, s, i, a };
 	}, [siswaKelasIni, absensi]);
 
 	// 2. Fetch Riwayat Seluruh Sesi pada Tanggal Terpilih (Sesi Hari Ini)
@@ -1113,188 +1154,228 @@ export default function AbsensiMapelPage() {
 	}
 
 	return (
-		<div className='min-h-screen bg-[var(--background)] pb-32 font-sans'>
+		<div className='min-h-[100dvh] bg-[var(--background)] theme-calm-nordic pb-40 md:pb-28 font-sans'>
 			{/* --- Header & Filters --- */}
-			<div className='bg-white border-b-4 border-[#0D0D0D] shadow-[0px_4px_0px_0px_rgba(0,0,0,0.05)]'>
-				<div className='max-w-5xl mx-auto px-4 py-4 space-y-4'>
-					<ButtonBack />
-					{/* Title Row */}
-					<div className='flex flex-wrap justify-between items-center gap-3'>
-						<div>
-							<div className='flex flex-wrap items-center gap-2 sm:gap-3'>
-								<h1 className='text-xl sm:text-2xl font-black text-[#0D0D0D] uppercase tracking-tight'>Absensi Mapel</h1>
-								<AcademicPeriodChip align='left' />
-							</div>
-							<div className='flex flex-wrap items-center gap-2 mt-2'>
-								{mode === 'rekap' ? (
-									<span className='px-2 py-1 rounded-md text-[10px] font-bold uppercase tracking-wider border-2 border-[#0D0D0D] bg-[#2F80ED] text-white shadow-[2px_2px_0px_0px_#0D0D0D]'>Data Tersimpan (Rekap)</span>
-								) : mode === 'edit' ? (
-									<span className='px-2 py-1 rounded-md text-[10px] font-bold uppercase tracking-wider border-2 border-[#0D0D0D] bg-[#F5C518] text-[#0D0D0D] shadow-[2px_2px_0px_0px_#0D0D0D]'>Mode Edit</span>
-								) : (
-									<span className='px-2 py-1 rounded-md text-[10px] font-bold uppercase tracking-wider border-2 border-[#0D0D0D] bg-[#00A693] text-white shadow-[2px_2px_0px_0px_#0D0D0D]'>Input Baru</span>
-								)}
-
-								{geofenceSettings?.enabled && (geofenceSettings.berlaku_untuk || []).includes('absensi') && (
-									currentUserId && Array.isArray(geofenceSettings?.exempted_teachers) && geofenceSettings.exempted_teachers.some((id) => String(id) === String(currentUserId)) ? (
-										<span className='px-2 py-1 rounded-md text-[10px] font-black uppercase tracking-wider border-2 border-[#0D0D0D] bg-teal-300 text-teal-950 shadow-[2px_2px_0px_0px_#0D0D0D] flex items-center gap-1'>
-											<span>🛡️</span>
-											<span>Dispensasi GPS Aktif</span>
+			<header className='bg-white border-b-[3px] border-[#18181B]'>
+				<div className='max-w-5xl mx-auto px-4 py-4 sm:py-5 flex flex-col gap-4'>
+					{/* Top Bar: Back + Title + Period + Rekap */}
+					<div className='flex flex-wrap items-center justify-between gap-3'>
+						<div className='flex items-center gap-3 min-w-0'>
+							<button
+								type='button'
+								onClick={() => router.back()}
+								aria-label='Kembali'
+								className='w-11 h-11 bg-[#F6F4EF] hover:bg-[#F2CC8F] border-2 border-[#18181B] rounded-xl shadow-[3px_3px_0px_0px_#18181B] hover:-translate-x-[1px] hover:-translate-y-[1px] hover:shadow-[4px_4px_0px_0px_#18181B] active:translate-x-[1px] active:translate-y-[1px] active:shadow-none transition-all flex items-center justify-center shrink-0 cursor-pointer text-[#18181B]'>
+								<ArrowLeft className='w-5 h-5' strokeWidth={2.5} />
+							</button>
+							<div className='min-w-0'>
+								<div className='flex flex-wrap items-center gap-2'>
+									<h1 className='text-lg sm:text-2xl font-black text-[#18181B] tracking-tight'>
+										Absensi Mapel
+									</h1>
+									<AcademicPeriodChip align='left' />
+								</div>
+								<div className='flex flex-wrap items-center gap-1.5 mt-1.5'>
+									{mode === 'rekap' ? (
+										<span className='px-2 py-0.5 rounded-md text-[10px] font-black uppercase tracking-wider border-2 border-[#18181B] bg-[#6C91BF] text-[#18181B] shadow-[2px_2px_0px_0px_#18181B]'>
+											Data Tersimpan (Rekap)
+										</span>
+									) : mode === 'edit' ? (
+										<span className='px-2 py-0.5 rounded-md text-[10px] font-black uppercase tracking-wider border-2 border-[#18181B] bg-[#F2CC8F] text-[#18181B] shadow-[2px_2px_0px_0px_#18181B]'>
+											Mode Edit
 										</span>
 									) : (
-										<span className='px-2 py-1 rounded-md text-[10px] font-black uppercase tracking-wider border-2 border-[#0D0D0D] bg-emerald-300 text-emerald-950 shadow-[2px_2px_0px_0px_#0D0D0D] flex items-center gap-1'>
-											<span>📍</span>
-											<span>Geofence Aktif ({geofenceSettings.radius}m)</span>
+										<span className='px-2 py-0.5 rounded-md text-[10px] font-black uppercase tracking-wider border-2 border-[#18181B] bg-[#52B788] text-[#18181B] shadow-[2px_2px_0px_0px_#18181B]'>
+											Input Baru
 										</span>
-									)
-								)}
+									)}
+
+									{geofenceSettings?.enabled && (geofenceSettings.berlaku_untuk || []).includes('absensi') && (
+										currentUserId && Array.isArray(geofenceSettings?.exempted_teachers) && geofenceSettings.exempted_teachers.some((id) => String(id) === String(currentUserId)) ? (
+											<span className='px-2 py-0.5 rounded-md text-[10px] font-black uppercase tracking-wider border-2 border-[#18181B] bg-[#EDEAE2] text-[#18181B] shadow-[2px_2px_0px_0px_#18181B] inline-flex items-center gap-1'>
+												<ShieldCheck className='w-3 h-3 text-[#2D7A58]' strokeWidth={2.5} />
+												<span>Dispensasi GPS</span>
+											</span>
+										) : (
+											<span className='px-2 py-0.5 rounded-md text-[10px] font-black uppercase tracking-wider border-2 border-[#18181B] bg-[#52B788]/25 text-[#18181B] shadow-[2px_2px_0px_0px_#18181B] inline-flex items-center gap-1'>
+												<MapPin className='w-3 h-3 text-[#2D7A58]' strokeWidth={2.5} />
+												<span>Geofence ({geofenceSettings.radius}m)</span>
+											</span>
+										)
+									)}
+								</div>
 							</div>
 						</div>
+
 						<button
+							type='button'
 							onClick={() => router.push('/laporan')}
-							className='neo-btn-outline flex items-center gap-2 bg-[#F5C518] hover:bg-[#E8451A] hover:text-white'>
-							<span className='text-xl'>📅</span> <span className='hidden sm:inline'>Rekap Bulanan</span>
+							className='inline-flex items-center justify-center gap-2 px-3.5 py-2.5 min-h-[44px] bg-[#F2CC8F] hover:bg-[#E07A5F] text-[#18181B] border-2 border-[#18181B] rounded-xl shadow-[3px_3px_0px_0px_#18181B] hover:-translate-x-[1px] hover:-translate-y-[1px] hover:shadow-[4px_4px_0px_0px_#18181B] active:translate-x-[1px] active:translate-y-[1px] active:shadow-none transition-all text-xs sm:text-sm font-black cursor-pointer shrink-0'>
+							<Calendar className='w-4 h-4 shrink-0' strokeWidth={2.5} />
+							<span>Rekap Bulanan</span>
 						</button>
 					</div>
 
 					{/* Geofence Status Card Banner */}
 					<GeofenceStatusCard
 						geofenceSettings={geofenceSettings}
-						moduleName="absensi"
+						moduleName='absensi'
 						userRole={userRole}
 						isExempted={Boolean(currentUserId && Array.isArray(geofenceSettings?.exempted_teachers) && geofenceSettings.exempted_teachers.some((id) => String(id) === String(currentUserId)))}
 						locationStatus={locationStatus}
 						setLocationStatus={setLocationStatus}
-						className="mb-4"
 					/>
 
-					{/* Filter Grid */}
-					<div className='grid grid-cols-2 md:grid-cols-4 gap-3'>
+					{/* Filter Grid dengan Label Jelas */}
+					<div className='grid grid-cols-2 md:grid-cols-4 gap-3 bg-[#F6F4EF] border-2 border-[#18181B] rounded-2xl p-3 sm:p-3.5 shadow-[3px_3px_0px_0px_#18181B]'>
 						{/* Kelas */}
-						<div className='relative'>
-							<select
-								value={selectedKelas}
-								onChange={(e) => setSelectedKelas(e.target.value)}
-								disabled={mode === 'edit'} // Kunci saat edit
-								className='neo-input appearance-none bg-white pr-10 cursor-pointer disabled:bg-gray-200 disabled:cursor-not-allowed'>
-								{kelasList.map((k) => (
-									<option
-										key={k.id}
-										value={k.kelas || k.nama_kelas}>
-										{k.kelas || k.nama_kelas}
-									</option>
-								))}
-							</select>
-							<div className='absolute inset-y-0 right-4 flex items-center pointer-events-none font-bold text-[#0D0D0D]'>▼</div>
+						<div>
+							<label className='block text-[10px] font-black uppercase tracking-wider text-[#18181B]/75 mb-1'>
+								Kelas
+							</label>
+							<div className='relative'>
+								<select
+									value={selectedKelas}
+									onChange={(e) => setSelectedKelas(e.target.value)}
+									disabled={mode === 'edit'}
+									className='neo-input !h-11 !py-2 !pr-9 appearance-none bg-white text-base sm:text-sm font-bold cursor-pointer disabled:bg-[#EDEAE2] disabled:cursor-not-allowed'>
+									{kelasList.map((k) => (
+										<option
+											key={k.id}
+											value={k.kelas || k.nama_kelas}>
+											{k.kelas || k.nama_kelas}
+										</option>
+									))}
+								</select>
+								<ChevronDown className='w-4 h-4 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none text-[#18181B]' strokeWidth={2.5} />
+							</div>
 						</div>
 
 						{/* Mapel */}
-						<div className='relative'>
-							<select
-								value={selectedMapel}
-								onChange={(e) => setSelectedMapel(e.target.value)}
-								disabled={mode === 'edit'}
-								className='neo-input appearance-none bg-white pr-10 cursor-pointer disabled:bg-gray-200 disabled:cursor-not-allowed'>
-								{mapelList.map((m) => (
-									<option
-										key={m.id}
-										value={m.mapel || m.nama_mapel}>
-										{m.mapel || m.nama_mapel}
-									</option>
-								))}
-							</select>
-							<div className='absolute inset-y-0 right-4 flex items-center pointer-events-none font-bold text-[#0D0D0D]'>▼</div>
+						<div>
+							<label className='block text-[10px] font-black uppercase tracking-wider text-[#18181B]/75 mb-1'>
+								Mata Pelajaran
+							</label>
+							<div className='relative'>
+								<select
+									value={selectedMapel}
+									onChange={(e) => setSelectedMapel(e.target.value)}
+									disabled={mode === 'edit'}
+									className='neo-input !h-11 !py-2 !pr-9 appearance-none bg-white text-base sm:text-sm font-bold cursor-pointer disabled:bg-[#EDEAE2] disabled:cursor-not-allowed'>
+									{mapelList.map((m) => (
+										<option
+											key={m.id}
+											value={m.mapel || m.nama_mapel}>
+											{m.mapel || m.nama_mapel}
+										</option>
+									))}
+								</select>
+								<ChevronDown className='w-4 h-4 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none text-[#18181B]' strokeWidth={2.5} />
+							</div>
 						</div>
 
 						{/* Tanggal */}
-						<input
-							type='date'
-							value={tanggal}
-							onChange={(e) => setTanggal(e.target.value)}
-							disabled={mode === 'edit'}
-							className='neo-input bg-white disabled:bg-gray-200 disabled:cursor-not-allowed'
-						/>
+						<div>
+							<label className='block text-[10px] font-black uppercase tracking-wider text-[#18181B]/75 mb-1'>
+								Tanggal
+							</label>
+							<input
+								type='date'
+								value={tanggal}
+								onChange={(e) => setTanggal(e.target.value)}
+								disabled={mode === 'edit'}
+								className='neo-input !h-11 !py-2 bg-white text-base sm:text-sm font-bold disabled:bg-[#EDEAE2] disabled:cursor-not-allowed'
+							/>
+						</div>
 
 						{/* Jam Ke */}
-						<div className='relative'>
+						<div>
+							<label className='block text-[10px] font-black uppercase tracking-wider text-[#18181B]/75 mb-1'>
+								Jam Ke { !jamKe && <span className='text-[#B44A2D]'>*</span> }
+							</label>
 							<input
 								type='text'
-								placeholder='Jam (mis: 1-2)'
+								placeholder='Mis: 1-2'
 								value={jamKe}
 								onChange={(e) => setJamKe(e.target.value)}
 								onBlur={() => setJamKe((prev) => normalizeJamKe(prev))}
 								disabled={mode === 'edit'}
-								className={`neo-input text-center w-full disabled:bg-gray-200 disabled:cursor-not-allowed ${
-									!jamKe ? 'border-[#E8451A] bg-[#FFF5F0]' : 'bg-white'
+								className={`neo-input !h-11 !py-2 text-center w-full text-base sm:text-sm font-bold disabled:bg-[#EDEAE2] disabled:cursor-not-allowed ${
+									!jamKe ? '!border-[#E07A5F] bg-[#FBEAE4]' : 'bg-white'
 								}`}
 							/>
 						</div>
 					</div>
 
-					{/* Banner Surat Izin Pos Keamanan (Muncul jika ada surat aktif di kelas & tanggal terpilih) */}
+					{/* Banner Surat Izin Pos Keamanan */}
 					{suratKeamananHariIni.length > 0 && (
-						<div className='mt-3 p-3.5 bg-orange-50 border-2 border-[#0D0D0D] rounded-xl shadow-[3px_3px_0px_0px_#0D0D0D] space-y-2.5'>
-							<div className='flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-2 border-b border-orange-200'>
-								<div className='flex items-center gap-2'>
-									<span className='text-xl'>👮‍♂️</span>
+						<div className='p-3.5 bg-[#EDEAE2] border-2 border-[#18181B] rounded-2xl shadow-[3px_3px_0px_0px_#18181B] space-y-2.5'>
+							<div className='flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-2.5 border-b-2 border-[#18181B]/15'>
+								<div className='flex items-center gap-2.5'>
+									<div className='w-9 h-9 rounded-xl bg-[#F2CC8F] border-2 border-[#18181B] flex items-center justify-center text-[#18181B] shrink-0'>
+										<ShieldCheck className='w-5 h-5' strokeWidth={2.5} />
+									</div>
 									<div>
-										<h4 className='font-black text-xs uppercase text-[#0D0D0D] tracking-tight flex items-center gap-1.5'>
+										<h4 className='font-black text-xs uppercase text-[#18181B] tracking-tight flex items-center gap-1.5 flex-wrap'>
 											<span>Surat Izin Pos Keamanan</span>
-											<span className='bg-orange-300 text-black px-1.5 py-0.2 rounded border border-black text-[10px]'>
+											<span className='bg-[#E07A5F] text-[#18181B] px-1.5 py-0.5 rounded-md border border-[#18181B] text-[10px]'>
 												{suratKeamananHariIni.length} Siswa
 											</span>
 										</h4>
-										<p className='text-[11px] font-bold text-orange-950'>
+										<p className='text-[11px] font-bold text-[#18181B]/75'>
 											Diterbitkan di pos gerbang untuk <b>{selectedKelas}</b> pada tanggal ini.
 										</p>
 									</div>
 								</div>
 								{mode !== 'rekap' && userRole !== 'Kepala Sekolah' && (
-									<div className='flex items-center gap-1.5 flex-wrap shrink-0'>
+									<div className='flex items-center gap-2 flex-wrap shrink-0'>
 										<button
 											type='button'
 											onClick={handleTerapkanSuratKeamanan}
-											className='px-2.5 py-1 bg-[#00A693] hover:bg-emerald-600 text-white rounded-lg border border-[#0D0D0D] text-[11px] font-black uppercase shadow-[1px_1px_0px_0px_#0D0D0D] transition-all shrink-0 flex items-center gap-1 cursor-pointer'
+											className='px-3 py-1.5 min-h-[36px] bg-[#52B788] hover:bg-[#3fa374] text-[#18181B] rounded-xl border-2 border-[#18181B] text-[11px] font-black uppercase shadow-[2px_2px_0px_0px_#18181B] transition-all shrink-0 inline-flex items-center gap-1.5 cursor-pointer'
 											title='Terapkan seluruh surat izin pos keamanan ke form absensi'>
-											<span>⚡ Terapkan ke Form</span>
+											<Zap className='w-3.5 h-3.5' strokeWidth={2.5} />
+											<span>Terapkan ke Form</span>
 										</button>
 										{isAnyLetterApplied && (
 											<button
 												type='button'
 												onClick={handleBatalTerapkanSuratKeamanan}
-												className='px-2.5 py-1 bg-white hover:bg-rose-50 text-rose-700 hover:text-rose-900 rounded-lg border border-[#0D0D0D] text-[11px] font-black uppercase shadow-[1px_1px_0px_0px_#0D0D0D] transition-all shrink-0 flex items-center gap-1 cursor-pointer'
+												className='px-3 py-1.5 min-h-[36px] bg-white hover:bg-[#FBEAE4] text-[#B44A2D] rounded-xl border-2 border-[#18181B] text-[11px] font-black uppercase shadow-[2px_2px_0px_0px_#18181B] transition-all shrink-0 inline-flex items-center gap-1.5 cursor-pointer'
 												title='Batalkan penerapan seluruh surat izin satpam dan kembalikan ke Hadir'>
-												<span>↩️ Batal Terapkan</span>
+												<RotateCcw className='w-3.5 h-3.5' strokeWidth={2.5} />
+												<span>Batal Terapkan</span>
 											</button>
 										)}
 									</div>
 								)}
 							</div>
 
-							<div className='grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2'>
+							<div className='grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5'>
 								{suratKeamananHariIni.map((surat) => {
 									const isMatchingThisJam = isLetterMatchingJam(surat, jamKe);
 									return (
 										<div
 											key={surat.id}
-											className={`bg-white p-2.5 rounded-lg border-2 border-[#0D0D0D] shadow-[2px_2px_0px_0px_#0D0D0D] text-xs space-y-1 transition-all ${
-												isMatchingThisJam ? 'ring-2 ring-emerald-500 bg-emerald-50/20' : ''
+											className={`bg-white p-3 rounded-xl border-2 border-[#18181B] shadow-[2px_2px_0px_0px_#18181B] text-xs space-y-1 transition-all ${
+												isMatchingThisJam ? 'ring-2 ring-[#52B788]' : ''
 											}`}>
 											<div className='flex items-center justify-between gap-1'>
-												<span className='font-black text-[#0D0D0D] line-clamp-1'>{surat.nama_siswa}</span>
-												<span className='px-1.5 py-0.2 rounded text-[10px] font-black uppercase bg-orange-200 border border-black shrink-0'>
+												<span className='font-black text-[#18181B] line-clamp-1'>{surat.nama_siswa}</span>
+												<span className='px-1.5 py-0.5 rounded-md text-[10px] font-black uppercase bg-[#F2CC8F] border border-[#18181B] shrink-0'>
 													{surat.status_absensi || 'Izin'}
 												</span>
 											</div>
-											<p className='text-[11px] text-gray-700 font-bold'>
-												<span className='text-orange-900'>
-													{surat.tipe_surat === 'terlambat' ? '🕒 Terlambat' : surat.tipe_surat === 'izin_keluar' ? '🚪 Keluar' : surat.tipe_surat === 'pulang_cepat' ? '🏠 Pulang Cepat' : surat.tipe_surat === 'izin_uks' ? '🏥 Di UKS' : '📋 Titip Izin'}:
+											<p className='text-[11px] text-[#18181B]/80 font-bold'>
+												<span>
+													{surat.tipe_surat === 'terlambat' ? 'Terlambat' : surat.tipe_surat === 'izin_keluar' ? 'Keluar' : surat.tipe_surat === 'pulang_cepat' ? 'Pulang Cepat' : surat.tipe_surat === 'izin_uks' ? 'Di UKS' : 'Titip Izin'}:
 												</span>{' '}
-												<span className='font-normal italic'>{surat.alasan}</span>
+												<span className='font-medium italic'>{surat.alasan}</span>
 											</p>
-											<div className='flex items-center justify-between text-[10px] text-gray-500 font-mono pt-1 border-t border-gray-100'>
-												<span>{surat.berlaku_seharian ? (surat.tanggal_selesai && surat.tanggal_selesai !== surat.tanggal ? `🗓️ s/d ${surat.tanggal_selesai}` : 'Seharian') : `Jam ${surat.jam_ke_mulai || '1'}-${surat.jam_ke_selesai || '1'}`}</span>
+											<div className='flex items-center justify-between text-[10px] text-[#18181B]/65 font-mono pt-1 border-t border-[#18181B]/10'>
+												<span>{surat.berlaku_seharian ? (surat.tanggal_selesai && surat.tanggal_selesai !== surat.tanggal ? `s/d ${surat.tanggal_selesai}` : 'Seharian') : `Jam ${surat.jam_ke_mulai || '1'}-${surat.jam_ke_selesai || '1'}`}</span>
 												{isMatchingThisJam ? (
-													<span className='text-emerald-700 font-sans font-black'>✓ Cocok Jam Ini</span>
+													<span className='text-[#2D7A58] font-sans font-black'>Cocok Jam Ini</span>
 												) : (
 													<span>{surat.nomor_surat}</span>
 												)}
@@ -1308,60 +1389,62 @@ export default function AbsensiMapelPage() {
 
 					{/* Indikator Jam Tersimpan & Konflik Tumpang Tindih */}
 					{jamKe && currentJamConflict?.isOtherMapel && (
-						<div className='mt-2 flex flex-col sm:flex-row sm:items-center justify-between gap-2 px-3.5 py-2.5 bg-rose-50 border-2 border-[#E8451A] rounded-xl text-xs font-bold text-[#0D0D0D] shadow-[2px_2px_0px_0px_#0D0D0D] animate-shake'>
+						<div className='flex flex-col sm:flex-row sm:items-center justify-between gap-2 px-3.5 py-2.5 bg-[#FBEAE4] border-2 border-[#E07A5F] rounded-xl text-xs font-bold text-[#18181B] shadow-[2px_2px_0px_0px_#18181B]'>
 							<div className='flex items-center gap-2'>
-								<span className='text-base shrink-0'>🚫</span>
+								<Ban className='w-4 h-4 text-[#B44A2D] shrink-0' strokeWidth={2.5} />
 								<span>
-									<b className='text-[#E8451A]'>Bentrok Jam Pelajaran:</b> Jam ke-<b>{jamKe}</b> bertabrakan dengan mapel <b>{currentJamConflict.session.mapel}</b> ({currentJamConflict.session.nama_guru || currentJamConflict.session.users?.nama_lengkap || 'Guru lain'}) pada <b>Jam {currentJamConflict.session.jam_ke}</b>{currentJamConflict.conflicts?.length > 0 ? ` (Jam ke-${currentJamConflict.conflicts.join(', ')})` : ''}.
+									<b className='text-[#B44A2D]'>Bentrok Jam Pelajaran:</b> Jam ke-<b>{jamKe}</b> bertabrakan dengan mapel <b>{currentJamConflict.session.mapel}</b> ({currentJamConflict.session.nama_guru || currentJamConflict.session.users?.nama_lengkap || 'Guru lain'}) pada <b>Jam {currentJamConflict.session.jam_ke}</b>{currentJamConflict.conflicts?.length > 0 ? ` (Jam ke-${currentJamConflict.conflicts.join(', ')})` : ''}.
 								</span>
 							</div>
 						</div>
 					)}
 
 					{jamKe && !currentJamConflict?.isOtherMapel && currentJamConflict?.overlapType === 'overlap' && (
-						<div className='mt-2 flex flex-col sm:flex-row sm:items-center justify-between gap-2 px-3.5 py-2.5 bg-rose-50 border-2 border-[#E8451A] rounded-xl text-xs font-bold text-[#0D0D0D] shadow-[2px_2px_0px_0px_#0D0D0D] animate-shake'>
+						<div className='flex flex-col sm:flex-row sm:items-center justify-between gap-2 px-3.5 py-2.5 bg-[#FBEAE4] border-2 border-[#E07A5F] rounded-xl text-xs font-bold text-[#18181B] shadow-[2px_2px_0px_0px_#18181B]'>
 							<div className='flex items-center gap-2'>
-								<span className='text-base shrink-0'>⚠️</span>
+								<AlertTriangle className='w-4 h-4 text-[#B44A2D] shrink-0' strokeWidth={2.5} />
 								<span>
-									<b className='text-[#E8451A]'>Konflik Jam:</b> Jam ke-<b>{jamKe}</b> bertabrakan dengan sesi <b>Jam {currentJamConflict.session.jam_ke}</b> (Jam ke-{currentJamConflict.conflicts.join(', ')}).
+									<b className='text-[#B44A2D]'>Konflik Jam:</b> Jam ke-<b>{jamKe}</b> bertabrakan dengan sesi <b>Jam {currentJamConflict.session.jam_ke}</b> (Jam ke-{currentJamConflict.conflicts.join(', ')}).
 								</span>
 							</div>
 							<button
 								type='button'
 								onClick={() => handlePilihSesi(currentJamConflict.session)}
-								className='px-2.5 py-1 bg-white border border-[#0D0D0D] shadow-[1px_1px_0px_0px_#0D0D0D] rounded-lg text-[10px] font-black uppercase text-[#2F80ED] hover:bg-blue-50 transition-all shrink-0 cursor-pointer text-center'>
+								className='px-3 py-1.5 bg-white border-2 border-[#18181B] shadow-[2px_2px_0px_0px_#18181B] rounded-lg text-[11px] font-black uppercase text-[#18181B] hover:bg-[#F2CC8F] transition-all shrink-0 cursor-pointer text-center'>
 								Buka Sesi Jam {currentJamConflict.session.jam_ke} →
 							</button>
 						</div>
 					)}
 
 					{jamKe && !currentJamConflict?.isOtherMapel && currentJamConflict?.overlapType === 'exact' && (
-						<div className='mt-2 flex items-center justify-between gap-2 px-3.5 py-2 bg-[#E2F7F4] border-2 border-[#0D0D0D] rounded-xl text-xs font-bold text-[#0D0D0D] shadow-[2px_2px_0px_0px_#0D0D0D]'>
+						<div className='flex items-center justify-between gap-2 px-3.5 py-2.5 bg-[#52B788]/20 border-2 border-[#18181B] rounded-xl text-xs font-bold text-[#18181B] shadow-[2px_2px_0px_0px_#18181B]'>
 							<div className='flex items-center gap-2'>
-								<span className='w-2.5 h-2.5 rounded-full bg-[#00A693] border border-[#0D0D0D] inline-block animate-pulse'></span>
+								<CheckCircle2 className='w-4 h-4 text-[#2D7A58] shrink-0' strokeWidth={2.5} />
 								<span>Sesi <b>Jam {jamKe}</b> sudah pernah tersimpan pada tanggal ini.</span>
 							</div>
-							<span className='text-[10px] uppercase font-black px-2 py-0.5 rounded bg-[#00A693] text-white border border-[#0D0D0D]'>
+							<span className='text-[10px] uppercase font-black px-2 py-0.5 rounded-md bg-[#52B788] text-[#18181B] border border-[#18181B] shrink-0'>
 								Tersimpan
 							</span>
 						</div>
 					)}
 				</div>
-			</div>
+			</header>
 
 			{/* Archive Banner */}
 			<ArchiveBanner />
 			{userRole === 'Kepala Sekolah' && (
 				<div className='max-w-5xl mx-auto px-4 mt-4'>
-					<div className='bg-[#6366F1] text-white p-4 border-[3px] border-[#0D0D0D] shadow-[4px_4px_0px_0px_#0D0D0D] flex flex-col sm:flex-row sm:items-center justify-between gap-3'>
+					<div className='bg-[#6C91BF] text-[#18181B] p-4 border-[3px] border-[#18181B] rounded-2xl shadow-[4px_4px_0px_0px_#18181B] flex flex-col sm:flex-row sm:items-center justify-between gap-3'>
 						<div className='flex items-center gap-3'>
-							<span className='text-2xl'>🎓</span>
+							<div className='w-10 h-10 bg-white border-2 border-[#18181B] rounded-xl flex items-center justify-center shrink-0'>
+								<GraduationCap className='w-5 h-5 text-[#18181B]' strokeWidth={2.5} />
+							</div>
 							<div>
 								<div className='font-black text-sm uppercase tracking-wider'>Mode Supervisi Presensi Siswa</div>
-								<div className='text-xs font-bold opacity-90'>Menampilkan rekapitulasi kehadiran mata pelajaran seluruh kelas (Hanya Lihat).</div>
+								<div className='text-xs font-bold opacity-85'>Menampilkan rekapitulasi kehadiran mata pelajaran seluruh kelas (Hanya Lihat).</div>
 							</div>
 						</div>
-						<span className='bg-white text-[#0D0D0D] px-3 py-1 text-xs font-black uppercase border-[2px] border-[#0D0D0D] w-fit'>
+						<span className='bg-white text-[#18181B] px-3 py-1 rounded-lg text-xs font-black uppercase border-2 border-[#18181B] w-fit'>
 							Read Only
 						</span>
 					</div>
@@ -1370,44 +1453,47 @@ export default function AbsensiMapelPage() {
 
 			{/* --- PANEL RIWAYAT SESI HARI INI / TANGGAL INI --- */}
 			<div className='max-w-5xl mx-auto px-4 mt-4'>
-				<div className='bg-white border-[3px] border-[#0D0D0D] rounded-2xl p-4 shadow-[4px_4px_0px_0px_#0D0D0D]'>
-					<div className='flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b-2 border-[#0D0D0D]'>
+				<div className='bg-white border-2 border-[#18181B] rounded-2xl p-4 shadow-[4px_4px_0px_0px_#18181B]'>
+					<div className='flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 pb-3 border-b-2 border-[#18181B]/15'>
 						<div className='flex items-center flex-wrap gap-2'>
-							<span className='text-xl'>📋</span>
-							<h3 className='font-black text-sm uppercase text-[#0D0D0D]'>
-								Riwayat Sesi Absensi ({new Date(tanggal + 'T00:00:00').toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' })})
+							<div className='w-7 h-7 rounded-lg bg-[#F2CC8F] border-2 border-[#18181B] flex items-center justify-center shrink-0'>
+								<Clock className='w-4 h-4 text-[#18181B]' strokeWidth={2.5} />
+							</div>
+							<h3 className='font-black text-sm uppercase text-[#18181B]'>
+								Riwayat Sesi ({new Date(tanggal + 'T00:00:00').toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' })})
 							</h3>
-							<span className='text-xs font-black px-2.5 py-0.5 rounded-lg border-2 border-[#0D0D0D] bg-[#FFF5F0] text-[#0D0D0D]'>
+							<span className='text-xs font-extrabold px-2.5 py-0.5 rounded-lg border-2 border-[#18181B] bg-[#F6F4EF] text-[#18181B]'>
 								{selectedKelas} • {selectedMapel}
 							</span>
 						</div>
-						<div className='flex items-center gap-2 flex-wrap'>
+						<div className='flex items-center gap-2.5 flex-wrap'>
 							{sesiHariIni.length > 0 ? (
-								<span className='text-xs font-black uppercase tracking-wider bg-[#00A693] text-white px-2.5 py-1 rounded-lg border-2 border-[#0D0D0D] shadow-[2px_2px_0px_0px_#0D0D0D]'>
+								<span className='text-xs font-black uppercase tracking-wider bg-[#52B788] text-[#18181B] px-2.5 py-1 rounded-lg border-2 border-[#18181B] shadow-[2px_2px_0px_0px_#18181B]'>
 									{sesiHariIni.length} Sesi Terdata
 								</span>
 							) : (
-								<span className='text-xs font-bold bg-gray-100 text-gray-700 px-2.5 py-1 rounded-lg border border-[#0D0D0D]'>
+								<span className='text-xs font-bold bg-[#EDEAE2] text-[#18181B] px-2.5 py-1 rounded-lg border border-[#18181B]'>
 									0 Sesi Terdata
 								</span>
 							)}
 							<button
 								type='button'
 								onClick={goToRiwayat}
-								className='text-xs font-bold text-[#2F80ED] hover:text-[#0D0D0D] hover:underline flex items-center gap-1 transition-colors'>
-								Riwayat Lengkap ↗
+								className='text-xs font-extrabold text-[#18181B] hover:text-[#6C91BF] hover:underline inline-flex items-center gap-1 transition-colors cursor-pointer'>
+								<span>Riwayat Lengkap</span>
+								<ArrowUpRight className='w-3.5 h-3.5' strokeWidth={2.5} />
 							</button>
 						</div>
 					</div>
 
 					{/* Isi Sesi Hari Ini */}
 					{loadingSesiHariIni ? (
-						<div className='py-4 text-center text-xs font-bold text-gray-500 animate-pulse'>
+						<div className='py-4 text-center text-xs font-bold text-[#18181B]/60 animate-pulse'>
 							Memeriksa sesi absensi tersimpan...
 						</div>
 					) : sesiHariIni.length > 0 ? (
-						<div className='mt-3 space-y-2'>
-							<p className='text-xs font-bold text-gray-700'>
+						<div className='mt-3 space-y-2.5'>
+							<p className='text-xs font-bold text-[#18181B]/75'>
 								Sesi yang sudah diinput pada tanggal ini (klik untuk melihat atau mengedit):
 							</p>
 							<div className='flex flex-wrap items-center gap-2.5'>
@@ -1418,23 +1504,26 @@ export default function AbsensiMapelPage() {
 											key={sesi.id}
 											type='button'
 											onClick={() => handlePilihSesi(sesi)}
-											className={`flex items-center gap-2 px-3.5 py-2 rounded-xl border-2 border-[#0D0D0D] text-xs font-bold transition-all ${
+											className={`flex items-center flex-wrap gap-2 px-3.5 py-2 min-h-[40px] rounded-xl border-2 border-[#18181B] text-xs font-bold transition-all cursor-pointer ${
 												isCurrent
-													? 'bg-[#2F80ED] text-white shadow-none translate-x-[2px] translate-y-[2px]'
-													: 'bg-[#FFF5F0] hover:bg-[#F5C518] text-[#0D0D0D] shadow-[3px_3px_0px_0px_#0D0D0D] hover:-translate-y-0.5'
+													? 'bg-[#6C91BF] text-[#18181B] shadow-none translate-x-[1px] translate-y-[1px]'
+													: 'bg-[#F6F4EF] hover:bg-[#F2CC8F] text-[#18181B] shadow-[3px_3px_0px_0px_#18181B] hover:-translate-y-0.5'
 											}`}>
-											<span className='font-black'>🕒 Jam {sesi.jam_ke}</span>
+											<span className='font-black inline-flex items-center gap-1'>
+												<Clock className='w-3.5 h-3.5' strokeWidth={2.5} />
+												Jam {sesi.jam_ke}
+											</span>
 											{sesi.created_at && (
-												<span className='text-[10px] font-mono text-gray-800 bg-yellow-200 px-1.5 py-0.5 rounded border border-[#0D0D0D] font-bold'>
+												<span className='text-[10px] font-mono text-[#18181B] bg-[#F2CC8F] px-1.5 py-0.5 rounded border border-[#18181B] font-bold'>
 													{getTimeWIB(sesi.created_at)} WIB
 												</span>
 											)}
-											<span className='px-1.5 py-0.5 rounded bg-white text-[#0D0D0D] border border-[#0D0D0D] text-[10px] font-mono font-bold'>
+											<span className='px-1.5 py-0.5 rounded bg-white text-[#18181B] border border-[#18181B] text-[10px] font-mono font-bold'>
 												H:{sesi.summary?.hadir ?? 0} S:{sesi.summary?.sakit ?? 0} I:{sesi.summary?.izin ?? 0} A:{sesi.summary?.alfa ?? 0}
 											</span>
 											{isCurrent && (
-												<span className='text-[10px] font-black uppercase tracking-wider ml-1 bg-white text-[#2F80ED] px-1.5 py-0.5 rounded'>
-													✓ Aktif
+												<span className='text-[10px] font-black uppercase tracking-wider bg-white text-[#18181B] border border-[#18181B] px-1.5 py-0.5 rounded'>
+													Aktif
 												</span>
 											)}
 										</button>
@@ -1446,20 +1535,21 @@ export default function AbsensiMapelPage() {
 									<button
 										type='button'
 										onClick={handleTambahSesiBaru}
-										className='flex items-center gap-1.5 px-3.5 py-2 rounded-xl border-2 border-dashed border-[#0D0D0D] bg-white hover:bg-[#00A693] hover:text-white text-xs font-black text-[#0D0D0D] transition-all shadow-[2px_2px_0px_0px_#0D0D0D]'>
-										<span>➕</span> <span>Input Jam Baru</span>
+										className='inline-flex items-center gap-1.5 px-3.5 py-2 min-h-[40px] rounded-xl border-2 border-dashed border-[#18181B] bg-white hover:bg-[#52B788] text-xs font-black text-[#18181B] transition-all shadow-[2px_2px_0px_0px_#18181B] cursor-pointer'>
+										<Plus className='w-3.5 h-3.5' strokeWidth={2.5} />
+										<span>Input Jam Baru</span>
 									</button>
 								)}
 							</div>
 						</div>
 					) : (
-						<div className='mt-3 flex items-center justify-between flex-wrap gap-2 text-xs font-bold text-gray-700 bg-[#FFF5F0] p-3 rounded-xl border-2 border-dashed border-gray-400'>
-							<span className='flex items-center gap-1.5'>
-								<span>💡</span>
+						<div className='mt-3 flex items-center justify-between flex-wrap gap-2 text-xs font-bold text-[#18181B]/80 bg-[#F6F4EF] p-3 rounded-xl border-2 border-dashed border-[#18181B]/35'>
+							<span className='flex items-center gap-2'>
+								<Info className='w-4 h-4 text-[#6C91BF] shrink-0' strokeWidth={2.5} />
 								<span>Belum ada absensi <b>{selectedMapel}</b> untuk kelas <b>{selectedKelas}</b> pada tanggal ini. Siap untuk input baru.</span>
 							</span>
-							<span className='text-[11px] text-gray-600 font-normal'>
-								Silakan masukkan <b>Jam Ke (mis: 1-2)</b> sebelum menyimpan absensi.
+							<span className='text-[11px] text-[#18181B]/70 font-medium'>
+								Isi kolom <b>Jam Ke (mis: 1-2)</b> sebelum menyimpan absensi.
 							</span>
 						</div>
 					)}
@@ -1467,72 +1557,90 @@ export default function AbsensiMapelPage() {
 			</div>
 
 			{/* --- MAIN CONTENT --- */}
-			<div className='max-w-5xl mx-auto px-4 py-6'>
+			<div className='max-w-5xl mx-auto px-4 py-5 sm:py-6'>
 				{/* 1. STATE KOSONG */}
 				{siswaKelasIni.length === 0 ? (
-					<div className='flex flex-col items-center justify-center py-20'>
-						<div className='text-6xl mb-4 drop-shadow-[4px_4px_0px_#0D0D0D]'>🎓</div>
-						<p className='text-[#0D0D0D] font-bold text-xl border-2 border-[#0D0D0D] px-6 py-3 rounded-xl bg-white shadow-[4px_4px_0px_0px_#0D0D0D]'>Tidak ada siswa di kelas ini</p>
+					<div className='flex flex-col items-center justify-center py-16 text-center'>
+						<div className='w-16 h-16 bg-[#F2CC8F] border-[3px] border-[#18181B] rounded-2xl shadow-[4px_4px_0px_0px_#18181B] flex items-center justify-center mb-4'>
+							<GraduationCap className='w-8 h-8 text-[#18181B]' strokeWidth={2.5} />
+						</div>
+						<p className='text-[#18181B] font-black text-lg border-2 border-[#18181B] px-6 py-3 rounded-xl bg-white shadow-[4px_4px_0px_0px_#18181B]'>
+							Tidak ada siswa di kelas ini
+						</p>
 					</div>
 				) : (
 					<>
-						{/* Search Bar */}
-						<div className='mb-6 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 bg-white p-3 border-2 border-[#0D0D0D] rounded-2xl shadow-[3px_3px_0px_0px_#0D0D0D]'>
+						{/* Search & Live Summary Toolbar */}
+						<div className='mb-5 flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3 bg-white p-3 border-2 border-[#18181B] rounded-2xl shadow-[3px_3px_0px_0px_#18181B]'>
 							<div className='relative flex-1'>
-								<div className='absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-gray-500'>
-									<svg className='w-5 h-5' fill='none' stroke='currentColor' viewBox='0 0 24 24'>
-										<path strokeLinecap='round' strokeLinejoin='round' strokeWidth={2.5} d='M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z' />
-									</svg>
+								<div className='absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-[#18181B]/60'>
+									<Search className='w-4 h-4' strokeWidth={2.5} />
 								</div>
 								<input
 									type='text'
 									placeholder='Cari nama atau NIS siswa...'
 									value={searchQuery}
 									onChange={(e) => setSearchQuery(e.target.value)}
-									className='w-full pl-10 pr-10 py-2 bg-transparent text-[#0D0D0D] font-bold text-sm outline-none placeholder:text-gray-400'
+									className='w-full pl-9 pr-9 py-2 bg-transparent text-[#18181B] font-bold text-base sm:text-sm outline-none placeholder:text-gray-400'
 								/>
 								{searchQuery && (
 									<button
+										type='button'
 										onClick={() => setSearchQuery('')}
-										className='absolute inset-y-0 right-0 pr-3 flex items-center text-gray-400 hover:text-black font-black text-sm'
+										className='absolute inset-y-0 right-0 pr-3 flex items-center text-[#18181B]/60 hover:text-[#18181B] cursor-pointer'
+										aria-label='Hapus pencarian'
 										title='Hapus pencarian'>
-										✕
+										<X className='w-4 h-4' strokeWidth={2.5} />
 									</button>
 								)}
 							</div>
-							<div className='text-xs font-bold text-[#0D0D0D] bg-[#FFF5F0] border-2 border-[#0D0D0D] px-3 py-1.5 rounded-xl shadow-[2px_2px_0px_0px_#0D0D0D] shrink-0 text-center sm:text-left'>
-								{searchQuery.trim() ? (
-									<span>Menampilkan <b>{filteredSiswa.length}</b> dari {siswaKelasIni.length} siswa</span>
-								) : (
-									<span>Total: <b>{siswaKelasIni.length}</b> siswa</span>
-								)}
+
+							{/* Live Count Summary Pills */}
+							<div className='flex flex-wrap items-center justify-between md:justify-end gap-2 pt-2 md:pt-0 border-t md:border-t-0 border-[#18181B]/10'>
+								<div className='flex items-center gap-1.5 font-mono text-xs font-black'>
+									<span className='px-2 py-1 rounded-lg bg-[#52B788] text-[#18181B] border border-[#18181B]'>H:{liveSummary.h}</span>
+									<span className='px-2 py-1 rounded-lg bg-[#F2CC8F] text-[#18181B] border border-[#18181B]'>S:{liveSummary.s}</span>
+									<span className='px-2 py-1 rounded-lg bg-[#6C91BF] text-[#18181B] border border-[#18181B]'>I:{liveSummary.i}</span>
+									<span className='px-2 py-1 rounded-lg bg-[#E07A5F] text-[#18181B] border border-[#18181B]'>A:{liveSummary.a}</span>
+								</div>
+								<div className='text-xs font-extrabold text-[#18181B] bg-[#F6F4EF] border-2 border-[#18181B] px-3 py-1 rounded-xl shrink-0'>
+									{searchQuery.trim() ? (
+										<span>{filteredSiswa.length}/{siswaKelasIni.length} Siswa</span>
+									) : (
+										<span>Total: {siswaKelasIni.length}</span>
+									)}
+								</div>
 							</div>
 						</div>
 
 						{filteredSiswa.length === 0 ? (
-							<div className='bg-white border-2 border-[#0D0D0D] rounded-2xl shadow-[4px_4px_0px_0px_#0D0D0D] p-8 text-center my-4'>
-								<div className='text-4xl mb-2'>🔍</div>
-								<p className='font-bold text-[#0D0D0D] text-base'>Tidak ada siswa yang cocok dengan &quot;{searchQuery}&quot;</p>
+							<div className='bg-white border-2 border-[#18181B] rounded-2xl shadow-[4px_4px_0px_0px_#18181B] p-8 text-center my-4'>
+								<div className='w-12 h-12 mx-auto mb-3 rounded-xl bg-[#F2CC8F] border-2 border-[#18181B] flex items-center justify-center'>
+									<Search className='w-6 h-6 text-[#18181B]' strokeWidth={2.5} />
+								</div>
+								<p className='font-bold text-[#18181B] text-base'>Tidak ada siswa yang cocok dengan &quot;{searchQuery}&quot;</p>
 								<button
+									type='button'
 									onClick={() => setSearchQuery('')}
-									className='mt-3 neo-btn-outline bg-[#F5C518] text-[#0D0D0D] text-xs py-1.5 px-4 rounded-xl font-bold'>
+									className='mt-3 inline-flex items-center px-4 py-2 bg-[#F2CC8F] hover:bg-[#E07A5F] text-[#18181B] border-2 border-[#18181B] rounded-xl shadow-[2px_2px_0px_0px_#18181B] text-xs font-black cursor-pointer'>
 									Reset Pencarian
 								</button>
 							</div>
 						) : mode === 'rekap' ? (
 							/* 2. MODE REKAPITULASI (Tabel Read Only) */
-							<div className='neo-card p-0 overflow-hidden'>
-								<div className='px-6 py-5 border-b-4 border-[#0D0D0D] flex flex-col sm:flex-row justify-between sm:items-center items-start gap-4 bg-[#F5C518]'>
+							<div className='bg-white border-[3px] border-[#18181B] rounded-2xl shadow-[6px_6px_0px_0px_#18181B] overflow-hidden'>
+								<div className='px-4 sm:px-6 py-4 sm:py-5 border-b-[3px] border-[#18181B] flex flex-col sm:flex-row justify-between sm:items-center items-start gap-4 bg-[#F2CC8F]'>
 									<div>
-										<h2 className='font-black text-[#0D0D0D] text-xl uppercase tracking-tight'>Rekapitulasi Kehadiran</h2>
-										<p className='text-sm font-bold text-[#0D0D0D] flex items-center gap-2 flex-wrap'>
+										<h2 className='font-black text-[#18181B] text-lg sm:text-xl uppercase tracking-tight'>Rekapitulasi Kehadiran</h2>
+										<p className='text-xs sm:text-sm font-bold text-[#18181B]/85 flex items-center gap-2 flex-wrap mt-0.5'>
 											<span>{selectedKelas} • {selectedMapel} • Jam ke-{jamKe}</span>
 											{(() => {
 												const matchingSesi = (sesiHariIni || []).find((s) => String(s.jam_ke).trim() === String(jamKe).trim());
 												if (matchingSesi?.created_at) {
 													return (
-														<span className='bg-white px-2 py-0.5 border-2 border-[#0D0D0D] text-xs font-black shadow-[2px_2px_0px_0px_#0D0D0D]'>
-															🕒 {getTimeWIB(matchingSesi.created_at)} WIB
+														<span className='bg-white px-2 py-0.5 rounded-md border-2 border-[#18181B] text-xs font-black inline-flex items-center gap-1 shadow-[2px_2px_0px_0px_#18181B]'>
+															<Clock className='w-3 h-3' strokeWidth={2.5} />
+															{getTimeWIB(matchingSesi.created_at)} WIB
 														</span>
 													);
 												}
@@ -1540,47 +1648,53 @@ export default function AbsensiMapelPage() {
 											})()}
 										</p>
 									</div>
-									<div className='flex flex-wrap gap-3'>
+									<div className='flex flex-wrap gap-2'>
 										<button
+											type='button'
 											onClick={handleExportPDF}
-											className='neo-btn-outline bg-rose-100 text-rose-950 hover:bg-rose-200 flex items-center gap-1.5 border-2 border-[#0D0D0D] shadow-[3px_3px_0px_0px_#0D0D0D] py-1.5 px-3 rounded-xl font-black text-sm cursor-pointer'
+											className='inline-flex items-center gap-1.5 bg-white text-[#18181B] hover:bg-[#EDEAE2] border-2 border-[#18181B] shadow-[2px_2px_0px_0px_#18181B] py-2 px-3 min-h-[40px] rounded-xl font-black text-xs sm:text-sm cursor-pointer transition-all'
 											title='Cetak / Unduh presensi KBM ini ke format PDF'>
-											<span>📄</span>
+											<FileText className='w-4 h-4' strokeWidth={2.5} />
 											<span>Cetak PDF</span>
 										</button>
 										{userRole !== 'Kepala Sekolah' && (
 											<button
+												type='button'
 												onClick={handleHapus}
-												className='neo-btn-outline bg-[#E8451A] text-white hover:bg-white hover:text-[#E8451A] flex items-center gap-1 border-2 border-[#0D0D0D] shadow-[3px_3px_0px_0px_#0D0D0D] py-1.5 px-3 rounded-xl font-bold text-sm'>
-												<svg className='w-4 h-4' fill='none' stroke='currentColor' viewBox='0 0 24 24'><path strokeLinecap='round' strokeLinejoin='round' strokeWidth={3} d='M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16'/></svg>
+												className='inline-flex items-center gap-1.5 bg-[#E07A5F] text-[#18181B] hover:bg-white border-2 border-[#18181B] shadow-[2px_2px_0px_0px_#18181B] py-2 px-3 min-h-[40px] rounded-xl font-black text-xs sm:text-sm cursor-pointer transition-all'>
+												<Trash2 className='w-4 h-4' strokeWidth={2.5} />
 												<span className='hidden sm:inline'>Hapus</span>
 											</button>
 										)}
 										<button
+											type='button'
 											onClick={goToRiwayat}
-											className='neo-btn-outline bg-[#2F80ED] text-white hover:bg-white hover:text-[#2F80ED] flex items-center gap-1 border-2 border-[#0D0D0D] shadow-[3px_3px_0px_0px_#0D0D0D] py-1.5 px-3 rounded-xl font-bold text-sm'>
-											<svg className='w-4 h-4' fill='none' stroke='currentColor' viewBox='0 0 24 24'><path strokeLinecap='round' strokeLinejoin='round' strokeWidth={3} d='M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z'/></svg>
+											className='inline-flex items-center gap-1.5 bg-[#6C91BF] text-[#18181B] hover:bg-white border-2 border-[#18181B] shadow-[2px_2px_0px_0px_#18181B] py-2 px-3 min-h-[40px] rounded-xl font-black text-xs sm:text-sm cursor-pointer transition-all'>
+											<History className='w-4 h-4' strokeWidth={2.5} />
 											<span className='hidden sm:inline'>Riwayat</span>
 										</button>
 										{userRole !== 'Kepala Sekolah' && parseJamPelajaran(jamKe).length > 1 && (
 											<button
+												type='button'
 												onClick={() => setIsSplitModalOpen(true)}
-												className='neo-btn-outline bg-[#F5C518] text-[#0D0D0D] hover:bg-yellow-300 flex items-center gap-1.5 border-2 border-[#0D0D0D] shadow-[3px_3px_0px_0px_#0D0D0D] py-1.5 px-3 rounded-xl font-black text-sm cursor-pointer'
+												className='inline-flex items-center gap-1.5 bg-[#EDEAE2] text-[#18181B] hover:bg-white border-2 border-[#18181B] shadow-[2px_2px_0px_0px_#18181B] py-2 px-3 min-h-[40px] rounded-xl font-black text-xs sm:text-sm cursor-pointer transition-all'
 												title='Pecah sesi multi-jam ini jika ada siswa yang keluar/bolos di tengah jam pelajaran'>
-												<span>✂️</span>
+												<Scissors className='w-4 h-4' strokeWidth={2.5} />
 												<span className='hidden sm:inline'>Pecah Sesi</span>
 											</button>
 										)}
 										{userRole !== 'Kepala Sekolah' ? (
 											<button
+												type='button'
 												onClick={() => setMode('edit')}
-												className='neo-btn-outline bg-[#00A693] text-white hover:bg-white hover:text-[#00A693] flex items-center gap-1 border-2 border-[#0D0D0D] shadow-[3px_3px_0px_0px_#0D0D0D] py-1.5 px-3 rounded-xl font-bold text-sm'>
-												<svg className='w-4 h-4' fill='none' stroke='currentColor' viewBox='0 0 24 24'><path strokeLinecap='round' strokeLinejoin='round' strokeWidth={3} d='M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z'/></svg>
-												<span className='hidden sm:inline'>Edit</span>
+												className='inline-flex items-center gap-1.5 bg-[#52B788] text-[#18181B] hover:bg-white border-2 border-[#18181B] shadow-[2px_2px_0px_0px_#18181B] py-2 px-3.5 min-h-[40px] rounded-xl font-black text-xs sm:text-sm cursor-pointer transition-all'>
+												<Pencil className='w-4 h-4' strokeWidth={2.5} />
+												<span>Edit</span>
 											</button>
 										) : (
-											<span className='bg-white text-[#6366F1] flex items-center gap-1 border-2 border-[#0D0D0D] shadow-[2px_2px_0px_0px_#0D0D0D] py-1 px-3 rounded-xl font-black text-xs uppercase'>
-												👁️ Pantau
+											<span className='bg-white text-[#18181B] inline-flex items-center gap-1.5 border-2 border-[#18181B] shadow-[2px_2px_0px_0px_#18181B] py-1.5 px-3 rounded-xl font-black text-xs uppercase'>
+												<Eye className='w-3.5 h-3.5' strokeWidth={2.5} />
+												<span>Pantau</span>
 											</span>
 										)}
 									</div>
@@ -1588,41 +1702,42 @@ export default function AbsensiMapelPage() {
 
 								<div className='overflow-x-auto'>
 									<table className='w-full'>
-										<thead className='bg-[#0D0D0D] text-white text-xs uppercase tracking-wider font-bold border-b-4 border-[#0D0D0D]'>
+										<thead className='bg-[#18181B] text-white text-xs uppercase tracking-wider font-bold border-b-2 border-[#18181B]'>
 											<tr>
-												<th className='px-6 py-4 text-left w-16 border-r-2 border-[#0D0D0D]'>No</th>
-												<th className='px-6 py-4 text-left border-r-2 border-[#0D0D0D]'>Nama Siswa</th>
-												<th className='px-6 py-4 text-center w-32 border-r-2 border-[#0D0D0D]'>Status</th>
-												<th className='px-6 py-4 text-left w-1/3'>Keterangan</th>
+												<th className='px-4 sm:px-6 py-3.5 text-left w-14 border-r border-white/15'>No</th>
+												<th className='px-4 sm:px-6 py-3.5 text-left border-r border-white/15'>Nama Siswa</th>
+												<th className='px-4 sm:px-6 py-3.5 text-center w-32 border-r border-white/15'>Status</th>
+												<th className='px-4 sm:px-6 py-3.5 text-left w-1/3'>Keterangan</th>
 											</tr>
 										</thead>
-										<tbody className='divide-y-2 divide-[#0D0D0D] bg-white'>
+										<tbody className='divide-y-2 divide-[#18181B]/15 bg-white'>
 											{filteredSiswa.map((siswa, idx) => {
 												const status = absensi[siswa.id]?.status || '-';
 												const ket = absensi[siswa.id]?.keterangan || '-';
 												return (
 													<tr
 														key={siswa.id}
-														className='hover:bg-[#FFF5F0] transition-colors'>
-														<td className='px-6 py-4 font-bold text-[#0D0D0D] border-r-2 border-[#0D0D0D]'>{idx + 1}</td>
-														<td className='px-6 py-4 border-r-2 border-[#0D0D0D]'>
-															<p className='font-bold text-[#0D0D0D] text-base'>
+														className='hover:bg-[#F6F4EF] transition-colors'>
+														<td className='px-4 sm:px-6 py-3.5 font-bold text-[#18181B] font-mono border-r border-[#18181B]/15'>{idx + 1}</td>
+														<td className='px-4 sm:px-6 py-3.5 border-r border-[#18181B]/15'>
+															<p className='font-bold text-[#18181B] text-sm sm:text-base'>
 																{siswa.nama_lengkap}
 																{siswa.status !== 'Aktif' && (
-																	<span className='ml-2 text-[10px] font-black uppercase tracking-wider text-white bg-red-600 px-2 py-0.5 rounded-full border border-black shadow-[1px_1px_0px_0px_rgba(0,0,0,1)]'>
+																	<span className='ml-2 text-[10px] font-black uppercase tracking-wider text-[#18181B] bg-[#E07A5F] px-2 py-0.5 rounded-md border border-[#18181B]'>
 																		{siswa.status}
 																	</span>
 																)}
 															</p>
-															<p className='text-sm text-gray-600 font-mono font-bold mt-1'>{siswa.nis}</p>
+															<p className='text-xs text-[#18181B]/65 font-mono font-bold mt-0.5'>{siswa.nis}</p>
 															{suratKeamananHariIni.some((s) => String(s.siswa_id).trim() === String(siswa.id).trim()) && (
-																<span className='inline-block text-[10px] font-black uppercase text-orange-950 bg-orange-100 px-1.5 py-0.5 rounded border border-orange-400 mt-1'>
-																	👮‍♂️ Ada Surat Satpam
+																<span className='inline-flex items-center gap-1 text-[10px] font-black uppercase text-[#18181B] bg-[#F2CC8F] px-1.5 py-0.5 rounded border border-[#18181B] mt-1'>
+																	<ShieldCheck className='w-3 h-3' strokeWidth={2.5} />
+																	Ada Surat Satpam
 																</span>
 															)}
 														</td>
-														<td className='px-6 py-4 text-center border-r-2 border-[#0D0D0D]'>{getBadgeRekap(status)}</td>
-														<td className='px-6 py-4 text-sm font-semibold text-[#0D0D0D]'>{ket !== '-' ? ket : <span className='text-gray-400 italic'>Tidak ada keterangan</span>}</td>
+														<td className='px-4 sm:px-6 py-3.5 text-center border-r border-[#18181B]/15'>{getBadgeRekap(status)}</td>
+														<td className='px-4 sm:px-6 py-3.5 text-xs sm:text-sm font-semibold text-[#18181B]'>{ket !== '-' ? ket : <span className='text-gray-400 italic'>Tidak ada keterangan</span>}</td>
 													</tr>
 												);
 											})}
@@ -1632,7 +1747,7 @@ export default function AbsensiMapelPage() {
 							</div>
 						) : (
 							/* 3. MODE INPUT / EDIT (Card UI) */
-							<div className='grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4'>
+							<div className='grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5 sm:gap-4'>
 								{filteredSiswa.map((siswa, idx) => {
 									const currentStatus = absensi[siswa.id]?.status || 'Hadir';
 									const siswaLetter = suratKeamananHariIni.find(
@@ -1642,85 +1757,92 @@ export default function AbsensiMapelPage() {
 									return (
 										<div
 											key={siswa.id}
-											className='neo-card flex flex-col gap-3 relative'>
-											<div className='flex justify-between items-start mb-1'>
-												<div className='pr-8'>
-													<div className='flex flex-wrap items-center gap-2 mb-1'>
-														<h3 className='font-bold text-[#0D0D0D] line-clamp-1 text-lg uppercase tracking-tight'>
+											className='bg-white border-2 border-[#18181B] rounded-2xl shadow-[3px_3px_0px_0px_#18181B] p-4 flex flex-col justify-between gap-3'>
+											{/* Card Header: Nomor + Nama + Poin (Tanpa Overlap) */}
+											<div className='flex items-start justify-between gap-2.5'>
+												<div className='flex items-start gap-2.5 min-w-0'>
+													<span className='w-8 h-8 rounded-lg bg-[#F2CC8F] border-2 border-[#18181B] shadow-[2px_2px_0px_0px_#18181B] text-xs font-black text-[#18181B] font-mono flex items-center justify-center shrink-0 mt-0.5'>
+														{idx + 1}
+													</span>
+													<div className='min-w-0'>
+														<h3 className='font-extrabold text-[#18181B] text-sm sm:text-base leading-snug'>
 															{siswa.nama_lengkap}
 															{siswa.status !== 'Aktif' && (
-																<span className='ml-2 inline-flex items-center text-[10px] font-black uppercase tracking-wider text-white bg-red-600 px-2 py-0.5 rounded-md border border-black shadow-[1px_1px_0px_0px_rgba(0,0,0,1)] align-middle'>
+																<span className='ml-1.5 inline-flex items-center text-[10px] font-black uppercase tracking-wider text-[#18181B] bg-[#E07A5F] px-1.5 py-0.5 rounded border border-[#18181B] align-middle'>
 																	{siswa.status}
 																</span>
 															)}
 														</h3>
-														<div className='flex gap-1 shrink-0'>
-															{siswa.poinPositif > 0 && (
-																<span
-																	className='text-[10px] font-bold text-white bg-[#00A693] border-2 border-[#0D0D0D] shadow-[2px_2px_0px_0px_#0D0D0D] px-2 py-0.5 rounded-md'
-																	title='Poin +'>
-																	+{siswa.poinPositif}
-																</span>
-															)}
-															{siswa.poinNegatif > 0 && (
-																<span
-																	className='text-[10px] font-bold text-white bg-[#E8451A] border-2 border-[#0D0D0D] shadow-[2px_2px_0px_0px_#0D0D0D] px-2 py-0.5 rounded-md'
-																	title='Pelanggaran -'>
-																	-{siswa.poinNegatif}
-																</span>
-															)}
-														</div>
+														<p className='text-xs text-[#18181B]/65 font-mono font-bold mt-0.5'>{siswa.nis || '-'}</p>
 													</div>
-													<p className='text-xs text-[#0D0D0D] font-mono font-bold'>{siswa.nis || '-'}</p>
 												</div>
-												<span className='absolute top-4 right-4 text-sm font-black text-[#0D0D0D] border-2 border-[#0D0D0D] w-8 h-8 flex items-center justify-center rounded-full bg-[#F5C518] shadow-[2px_2px_0px_0px_#0D0D0D]'>
-													{idx + 1}
-												</span>
+
+												{(siswa.poinPositif > 0 || siswa.poinNegatif > 0) && (
+													<div className='flex flex-col sm:flex-row gap-1 shrink-0'>
+														{siswa.poinPositif > 0 && (
+															<span
+																className='text-[10px] font-black font-mono text-[#18181B] bg-[#52B788] border border-[#18181B] px-1.5 py-0.5 rounded-md'
+																title='Poin Positif'>
+																+{siswa.poinPositif}
+															</span>
+														)}
+														{siswa.poinNegatif > 0 && (
+															<span
+																className='text-[10px] font-black font-mono text-[#18181B] bg-[#E07A5F] border border-[#18181B] px-1.5 py-0.5 rounded-md'
+																title='Poin Pelanggaran'>
+																-{siswa.poinNegatif}
+															</span>
+														)}
+													</div>
+												)}
 											</div>
 
 											{/* Indikator Surat Satpam Aktif di Kartu Siswa */}
 											{siswaLetter && (
-												<div className='flex flex-col gap-1.5 px-2.5 py-2 rounded-xl bg-orange-100 border-2 border-orange-500 text-orange-950 text-xs font-bold shadow-[2px_2px_0px_0px_#0D0D0D]'>
+												<div className='flex flex-col gap-1.5 px-3 py-2 rounded-xl bg-[#EDEAE2] border-2 border-[#18181B] text-[#18181B] text-xs font-bold'>
 													<div className='flex items-center justify-between gap-1.5 overflow-hidden'>
 														<div className='flex items-center gap-1.5 overflow-hidden min-w-0'>
-															<span className='text-sm shrink-0'>👮‍♂️</span>
-															<span className='font-black uppercase text-[10px] text-orange-900 truncate'>
-																Surat Satpam ({siswaLetter.tipe_surat === 'terlambat' ? 'Terlambat' : siswaLetter.tipe_surat === 'izin_keluar' ? 'Izin Keluar' : siswaLetter.tipe_surat === 'pulang_cepat' ? 'Pulang Cepat' : siswaLetter.tipe_surat === 'izin_uks' ? 'Di UKS' : 'Titip Izin'})
+															<ShieldCheck className='w-3.5 h-3.5 shrink-0 text-[#B44A2D]' strokeWidth={2.5} />
+															<span className='font-black uppercase text-[10px] truncate'>
+																Surat ({siswaLetter.tipe_surat === 'terlambat' ? 'Terlambat' : siswaLetter.tipe_surat === 'izin_keluar' ? 'Keluar' : siswaLetter.tipe_surat === 'pulang_cepat' ? 'Pulang Cepat' : siswaLetter.tipe_surat === 'izin_uks' ? 'Di UKS' : 'Titip Izin'})
 															</span>
 														</div>
-														<span className='px-1.5 py-0.5 rounded bg-white text-black text-[10px] font-mono font-bold border border-orange-300 shrink-0'>
-															{siswaLetter.berlaku_seharian ? (siswaLetter.tanggal_selesai && siswaLetter.tanggal_selesai !== siswaLetter.tanggal ? `🗓️ s/d ${siswaLetter.tanggal_selesai}` : 'Seharian') : `Jam ${siswaLetter.jam_ke_mulai || '1'}-${siswaLetter.jam_ke_selesai || '1'}`}
+														<span className='px-1.5 py-0.5 rounded bg-white text-[#18181B] text-[10px] font-mono font-bold border border-[#18181B] shrink-0'>
+															{siswaLetter.berlaku_seharian ? (siswaLetter.tanggal_selesai && siswaLetter.tanggal_selesai !== siswaLetter.tanggal ? `s/d ${siswaLetter.tanggal_selesai}` : 'Seharian') : `Jam ${siswaLetter.jam_ke_mulai || '1'}-${siswaLetter.jam_ke_selesai || '1'}`}
 														</span>
 													</div>
-													<p className='text-[11px] font-medium italic text-orange-950 pl-5 line-clamp-2'>
+													<p className='text-[11px] font-medium italic text-[#18181B]/80 line-clamp-2'>
 														&ldquo;{siswaLetter.alasan}&rdquo;
 													</p>
 													{mode !== 'rekap' && userRole !== 'Kepala Sekolah' && (
-														<div className='flex items-center justify-between pt-1 border-t border-orange-300/70 text-[10px]'>
-															<span className='text-orange-900 font-semibold'>
+														<div className='flex items-center justify-between pt-1.5 border-t border-[#18181B]/15 text-[10px]'>
+															<span className='font-bold'>
 																{(absensi[siswa.id]?.keterangan || '').startsWith('[Surat Satpam:') ? (
-																	<span className='text-emerald-800 font-bold flex items-center gap-1'>
-																		<span>✓</span> Diterapkan di Form
+																	<span className='text-[#2D7A58] font-black inline-flex items-center gap-1'>
+																		<CheckCircle2 className='w-3 h-3' strokeWidth={2.5} />
+																		Diterapkan
 																	</span>
 																) : (
-																	<span className='text-gray-600 italic'>Belum diterapkan</span>
+																	<span className='text-[#18181B]/60 italic'>Belum diterapkan</span>
 																)}
 															</span>
 															{(absensi[siswa.id]?.keterangan || '').startsWith('[Surat Satpam:') ? (
 																<button
 																	type='button'
 																	onClick={() => handleBatalSiswaTunggal(siswa.id)}
-																	className='px-2 py-0.5 bg-white hover:bg-rose-50 text-rose-700 hover:text-rose-900 border border-black rounded text-[10px] font-black uppercase shadow-[1px_1px_0px_0px_#0D0D0D] transition-all cursor-pointer flex items-center gap-1'
+																	className='px-2 py-0.5 bg-white hover:bg-[#FBEAE4] text-[#B44A2D] border border-[#18181B] rounded text-[10px] font-black uppercase shadow-[1px_1px_0px_0px_#18181B] transition-all cursor-pointer inline-flex items-center gap-1'
 																	title='Batalkan penerapan izin satpam untuk siswa ini'>
-																	<span>↩️ Batal</span>
+																	<RotateCcw className='w-2.5 h-2.5' strokeWidth={2.5} />
+																	<span>Batal</span>
 																</button>
 															) : (
 																<button
 																	type='button'
 																	onClick={() => handleTerapkanSiswaTunggal(siswa.id, siswaLetter)}
-																	className='px-2 py-0.5 bg-emerald-600 hover:bg-emerald-700 text-white border border-black rounded text-[10px] font-black uppercase shadow-[1px_1px_0px_0px_#0D0D0D] transition-all cursor-pointer flex items-center gap-1'
+																	className='px-2 py-0.5 bg-[#52B788] hover:bg-[#3fa374] text-[#18181B] border border-[#18181B] rounded text-[10px] font-black uppercase shadow-[1px_1px_0px_0px_#18181B] transition-all cursor-pointer inline-flex items-center gap-1'
 																	title='Terapkan izin satpam khusus siswa ini'>
-																	<span>⚡ Terapkan</span>
+																	<Zap className='w-2.5 h-2.5' strokeWidth={2.5} />
+																	<span>Terapkan</span>
 																</button>
 															)}
 														</div>
@@ -1728,12 +1850,14 @@ export default function AbsensiMapelPage() {
 												</div>
 											)}
 
-											<div className='grid grid-cols-4 gap-2 my-2'>
+											{/* Tombol Status H / S / I / A */}
+											<div className='grid grid-cols-4 gap-2'>
 												{statusList.map((st) => {
 													const isActive = currentStatus === st.label;
 													return (
 														<button
 															key={st.id}
+															type='button'
 															onClick={() => handleStatusChange(siswa.id, st.label)}
 															disabled={siswa.status !== 'Aktif' || userRole === 'Kepala Sekolah'}
 															className={`${getStatusClasses(st.warna, isActive)} ${siswa.status !== 'Aktif' ? 'opacity-50 cursor-not-allowed grayscale' : ''}`}>
@@ -1746,11 +1870,11 @@ export default function AbsensiMapelPage() {
 											<div className='relative'>
 												<input
 													type='text'
-													placeholder='Keterangan...'
+													placeholder='Catatan / keterangan...'
 													value={absensi[siswa.id]?.keterangan || ''}
 													onChange={(e) => handleKeteranganChange(siswa.id, e.target.value)}
 													disabled={siswa.status !== 'Aktif' || userRole === 'Kepala Sekolah'}
-													className='neo-input text-sm disabled:opacity-50 disabled:bg-gray-100 disabled:cursor-not-allowed'
+													className='neo-input !py-2 text-base sm:text-sm disabled:opacity-50 disabled:bg-[#EDEAE2] disabled:cursor-not-allowed'
 												/>
 											</div>
 										</div>
@@ -1762,26 +1886,36 @@ export default function AbsensiMapelPage() {
 				)}
 			</div>
 
-			{/* --- Floating Save Button (Hanya Muncul di Mode Input/Edit) --- */}
+			{/* --- Floating Save Bar (Hanya Muncul di Mode Input/Edit) --- */}
 			{siswaKelasIni.length > 0 && mode !== 'rekap' && userRole !== 'Kepala Sekolah' && (
-				<div className='fixed bottom-0 left-0 right-0 p-4 bg-[#FFF5F0] border-t-4 border-[#0D0D0D] z-30 flex items-center justify-between gap-3 shadow-[0px_-4px_0px_0px_rgba(0,0,0,0.05)]'>
-					<div>
-						{mode === 'edit' && parseJamPelajaran(jamKe).length > 1 && (
-							<button
-								type='button'
-								onClick={() => setIsSplitModalOpen(true)}
-								className='neo-btn-outline bg-[#F5C518] hover:bg-yellow-300 text-[#0D0D0D] py-2.5 px-4 rounded-xl text-xs font-black uppercase border-2 border-[#0D0D0D] shadow-[2px_2px_0px_0px_#0D0D0D] flex items-center gap-1.5 cursor-pointer'>
-								<span>✂️</span>
-								<span>Pecah Sesi ({jamKe})</span>
-							</button>
-						)}
+				<div className='neo-floating-bar bg-white'>
+					<div className='max-w-5xl mx-auto flex flex-wrap items-center justify-between gap-2.5'>
+						<div className='flex items-center gap-2 flex-wrap'>
+							<div className='hidden sm:flex items-center gap-1.5 font-mono text-xs font-black'>
+								<span className='px-2 py-1 rounded-lg bg-[#52B788] text-[#18181B] border border-[#18181B]'>H:{liveSummary.h}</span>
+								<span className='px-2 py-1 rounded-lg bg-[#F2CC8F] text-[#18181B] border border-[#18181B]'>S:{liveSummary.s}</span>
+								<span className='px-2 py-1 rounded-lg bg-[#6C91BF] text-[#18181B] border border-[#18181B]'>I:{liveSummary.i}</span>
+								<span className='px-2 py-1 rounded-lg bg-[#E07A5F] text-[#18181B] border border-[#18181B]'>A:{liveSummary.a}</span>
+							</div>
+							{mode === 'edit' && parseJamPelajaran(jamKe).length > 1 && (
+								<button
+									type='button'
+									onClick={() => setIsSplitModalOpen(true)}
+									className='inline-flex items-center gap-1.5 bg-[#F2CC8F] hover:bg-[#EDEAE2] text-[#18181B] py-2.5 px-3.5 min-h-[44px] rounded-xl text-xs font-black uppercase border-2 border-[#18181B] shadow-[2px_2px_0px_0px_#18181B] cursor-pointer transition-all'>
+									<Scissors className='w-3.5 h-3.5' strokeWidth={2.5} />
+									<span>Pecah Sesi ({jamKe})</span>
+								</button>
+							)}
+						</div>
+						<button
+							type='button'
+							onClick={handleSimpan}
+							disabled={saving}
+							className='flex-1 sm:flex-initial inline-flex items-center justify-center gap-2 bg-[#18181B] text-white hover:bg-[#52B788] hover:text-[#18181B] border-2 border-[#18181B] rounded-xl shadow-[3px_3px_0px_0px_#18181B] hover:-translate-x-[1px] hover:-translate-y-[1px] hover:shadow-[4px_4px_0px_0px_#18181B] active:translate-x-[1px] active:translate-y-[1px] active:shadow-none min-h-[44px] py-2.5 px-8 text-sm sm:text-base font-black uppercase tracking-wider cursor-pointer transition-all disabled:opacity-60'>
+							<Save className='w-4 h-4' strokeWidth={2.5} />
+							<span>{saving ? 'Menyimpan...' : 'Simpan Absensi'}</span>
+						</button>
 					</div>
-					<button
-						onClick={handleSimpan}
-						disabled={saving}
-						className='w-full sm:w-auto neo-btn-primary bg-[#0D0D0D] text-white py-3 px-10 text-lg uppercase tracking-wider flex items-center justify-center gap-2 cursor-pointer'>
-						{saving ? 'Menyimpan...' : 'Simpan'}
-					</button>
 				</div>
 			)}
 

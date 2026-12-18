@@ -697,7 +697,7 @@ export default function KelasAbsensiMapelPage() {
 	}
 
 	return (
-		<div className='min-h-screen bg-[var(--background)] pb-32 font-sans'>
+		<div className='min-h-screen bg-[var(--background)] pb-40 md:pb-28 font-sans'>
 			{/* --- Header & Filters --- */}
 			<div className='bg-white border-b-4 border-[#0D0D0D] shadow-[0px_4px_0px_0px_rgba(0,0,0,0.05)]'>
 				<div className='max-w-5xl mx-auto px-4 py-4 space-y-4'>
@@ -1148,7 +1148,7 @@ export default function KelasAbsensiMapelPage() {
 
 			{/* --- Floating Save Button (Hanya Muncul di Mode Input/Edit) --- */}
 			{siswaKelasIni.length > 0 && mode !== 'rekap' && (
-				<div className='fixed bottom-0 left-0 right-0 p-4 bg-[#FFF5F0] border-t-4 border-[#0D0D0D] z-30 flex items-center justify-between gap-3 shadow-[0px_-4px_0px_0px_rgba(0,0,0,0.05)]'>
+				<div className='neo-floating-bar bg-[#FFF5F0] flex items-center justify-between gap-3'>
 					<div>
 						{mode === 'edit' && parseJamPelajaran(jamKe).length > 1 && (
 							<button

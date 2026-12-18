@@ -4,6 +4,7 @@ import StyledComponentsRegistry from '@/lib/registry';
 import IdleTimerWrapper from './components/IdleTimerWrapper';
 import KbmBlocker from './components/KbmBlocker';
 import PwaInstallPrompt from './components/PwaInstallPrompt';
+import BottomNavigation from './components/BottomNavigation';
 import { AcademicProvider } from '@/context/AcademicContext';
 import { getSchoolBranding } from '@/lib/schoolBranding';
 import { resolveSchoolBrandingDisplay } from '@/lib/jenjangUtils';
@@ -104,6 +105,7 @@ export default async function RootLayout({ children }) {
 					<IdleTimerWrapper>
 						<StyledComponentsRegistry>
 							{children}
+							<BottomNavigation />
 							<KbmBlocker />
 							<PwaInstallPrompt />
 						</StyledComponentsRegistry>

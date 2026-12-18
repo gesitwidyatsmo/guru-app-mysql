@@ -1322,7 +1322,7 @@ function WaliKelasBiodataContent() {
 
 				{/* FLOATING BAR SAAT ADA PERUBAHAN DI MODE SPREADSHEET */}
 				{isSpreadsheetMode && dirtyStudentCount > 0 && (
-					<div className='fixed bottom-4 left-1/2 -translate-x-1/2 z-40 bg-[#0D0D0D] text-white px-5 py-3 border-[3px] border-[#A3E635] shadow-[6px_6px_0_#000] flex items-center gap-3 flex-wrap'>
+					<div className='fixed bottom-20 md:bottom-4 left-1/2 -translate-x-1/2 z-30 w-[calc(100%-1.5rem)] sm:w-auto justify-between sm:justify-center rounded-2xl bg-[#18181B] text-white px-4 sm:px-5 py-3 border-2 border-[#A3E635] shadow-[4px_4px_0_#000] flex items-center gap-3 flex-wrap'>
 						<span className='text-xs font-black uppercase'>
 							{dirtyStudentCount} Siswa Belum Disimpan
 						</span>
