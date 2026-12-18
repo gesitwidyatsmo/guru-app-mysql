@@ -19,31 +19,12 @@ import {
 	SlidersHorizontal,
 } from 'lucide-react';
 
-const SQL_MIGRATION_TEXT = `-- MIGRATION: Tambah Kolom nomor_absen pada tabel public.siswa
-ALTER TABLE public.siswa 
-ADD COLUMN IF NOT EXISTS nomor_absen INTEGER;
+const SQL_MIGRATION_TEXT = `-- MIGRATION MySQL: Tambah Kolom nomor_absen pada tabel siswa
+ALTER TABLE \`siswa\`
+ADD COLUMN \`nomor_absen\` INT NULL;
 
-CREATE INDEX IF NOT EXISTS idx_siswa_kelas_nomor_absen 
-ON public.siswa(kelas, nomor_absen ASC NULLS LAST);
-
-WITH ranked_siswa AS (
-    SELECT 
-        id, 
-        ROW_NUMBER() OVER (
-            PARTITION BY kelas 
-            ORDER BY nama_lengkap ASC
-        ) AS new_no_absen
-    FROM public.siswa
-    WHERE kelas IS NOT NULL AND status = 'Aktif'
-)
-UPDATE public.siswa s
-SET nomor_absen = r.new_no_absen
-FROM ranked_siswa r
-WHERE s.id = r.id AND s.nomor_absen IS NULL;
-
-GRANT SELECT, INSERT, UPDATE, DELETE ON public.siswa TO authenticated;
-GRANT SELECT, INSERT, UPDATE, DELETE ON public.siswa TO service_role;
-GRANT SELECT ON public.siswa TO anon;`;
+CREATE INDEX \`idx_siswa_kelas_nomor_absen\`
+ON \`siswa\`(\`kelas\`, \`nomor_absen\`);`;
 
 function UrutanSiswaInner({
 	basePath = '/admin/siswa/urutan',
@@ -312,35 +293,35 @@ function UrutanSiswaInner({
 	}
 
 	return (
-		<div className='min-h-screen bg-[#FFFDF5] p-3 sm:p-6 lg:p-8 space-y-6'>
+		<div className='min-h-screen bg-[#FFFDF5] p-3 sm:p-6 lg:p-8 space-y-6 overflow-x-hidden max-w-full'>
 			{/* TOP BAR / NAVIGATION */}
-			<div className='bg-white border-[3px] border-black rounded-2xl p-5 shadow-[4px_4px_0_#000] flex flex-col md:flex-row items-start md:items-center justify-between gap-4'>
-				<div className='flex items-center gap-3'>
+			<div className='bg-white border-[3px] border-black rounded-2xl p-4 sm:p-5 shadow-[4px_4px_0_#000] flex flex-col md:flex-row items-start md:items-center justify-between gap-4'>
+				<div className='flex items-center gap-3 min-w-0 max-w-full'>
 					<Link
 						href={backHref}
-						className='w-10 h-10 bg-[#F5C518] border-2 border-black rounded-xl flex items-center justify-center font-black shadow-[2px_2px_0_#000] hover:bg-yellow-400 active:translate-y-0.5 transition-all'
+						className='w-10 h-10 bg-[#F5C518] border-2 border-black rounded-xl flex items-center justify-center font-black shadow-[2px_2px_0_#000] hover:bg-yellow-400 active:translate-y-0.5 transition-all shrink-0'
 						title={backTitle}
 					>
 						<ArrowLeft className='w-5 h-5 text-black' />
 					</Link>
-					<div>
+					<div className='min-w-0'>
 						<div className='inline-flex items-center gap-2 px-2.5 py-0.5 bg-blue-100 border border-black rounded-full text-[10px] font-black uppercase shadow-[1px_1px_0_#000] mb-1'>
 							<SlidersHorizontal className='w-3 h-3 text-blue-600' />
-							<span>Manajemen Rombel & Presensi</span>
+							<span>Manajemen Rombel &amp; Presensi</span>
 						</div>
-						<h1 className='text-xl sm:text-2xl font-black uppercase text-black tracking-tight'>
-							Atur Urutan & Nomor Absen Siswa
+						<h1 className='text-lg sm:text-2xl font-black uppercase text-black tracking-tight break-words'>
+							Atur Urutan &amp; Nomor Absen Siswa
 						</h1>
 					</div>
 				</div>
 
 				{/* PILIH KELAS DROPDOWN */}
-				<div className='flex flex-wrap items-center gap-3 w-full md:w-auto'>
+				<div className='flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-3 w-full md:w-auto min-w-0'>
 					<label className='font-black text-xs uppercase text-gray-700 shrink-0'>Rombel / Kelas:</label>
 					<select
 						value={selectedKelas}
 						onChange={(e) => setSelectedKelas(e.target.value)}
-						className='px-3 py-2 bg-yellow-100 border-2 border-black rounded-xl font-black text-sm shadow-[2px_2px_0_#000] focus:outline-none focus:ring-2 focus:ring-black cursor-pointer'
+						className='w-full sm:w-auto max-w-full min-w-0 px-3 py-2 bg-yellow-100 border-2 border-black rounded-xl font-black text-sm shadow-[2px_2px_0_#000] focus:outline-none focus:ring-2 focus:ring-black cursor-pointer truncate'
 					>
 						{kelasList.map((k) => {
 							const name = k.nama_kelas || k.kelas;
@@ -364,7 +345,7 @@ function UrutanSiswaInner({
 						<div>
 							<h3 className='font-black text-sm uppercase text-black'>Kolom nomor_absen Belum Dibuat</h3>
 							<p className='text-xs font-semibold text-gray-700 mt-0.5'>
-								Database Supabase Anda belum memiliki kolom <code className='font-mono font-bold bg-white px-1.5 py-0.5 border border-black rounded'>nomor_absen</code>. Jalankan file migrasi SQL agar urutan dapat tersimpan permanen.
+								Database Anda belum memiliki kolom <code className='font-mono font-bold bg-white px-1.5 py-0.5 border border-black rounded'>nomor_absen</code>. Jalankan file migrasi SQL agar urutan dapat tersimpan permanen.
 							</p>
 						</div>
 					</div>

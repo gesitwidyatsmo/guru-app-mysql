@@ -101,13 +101,15 @@ export default function BendaharaBisarohPage() {
 		});
 	}, [users, settings]);
 
-	// Set nama wali kelas
-	const waliKelasNames = useMemo(() => {
+	// Set id_user & nama wali kelas
+	const { waliKelasIds, waliKelasNames } = useMemo(() => {
+		const ids = new Set();
 		const names = new Set();
 		kelas.forEach((k) => {
+			if (k.id_wali_kelas) ids.add(String(k.id_wali_kelas).trim());
 			if (k.wali_kelas) names.add(String(k.wali_kelas).trim().toLowerCase());
 		});
-		return names;
+		return { waliKelasIds: ids, waliKelasNames: names };
 	}, [kelas]);
 
 	// Filter jurnal sesuai tanggal cut-off
@@ -139,6 +141,7 @@ export default function BendaharaBisarohPage() {
 
 		let list = eligiblePegawaiList.map((g) => {
 			const isWali =
+				waliKelasIds.has(String(g.id_user || '').trim()) ||
 				waliKelasNames.has(String(g.nama_lengkap || '').trim().toLowerCase()) ||
 				waliKelasNames.has(String(g.username || '').trim().toLowerCase());
 
@@ -179,7 +182,7 @@ export default function BendaharaBisarohPage() {
 		}
 
 		return list.sort((a, b) => b.totalBersih - a.totalBersih);
-	}, [eligiblePegawaiList, filteredJournals, waliKelasNames, settings, adjustments, filterKategori, searchQuery]);
+	}, [eligiblePegawaiList, filteredJournals, waliKelasIds, waliKelasNames, settings, adjustments, filterKategori, searchQuery]);
 
 	// Akumulasi Total Keseluruhan
 	const totals = useMemo(() => {

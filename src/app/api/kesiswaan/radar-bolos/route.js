@@ -2,6 +2,9 @@ import { NextResponse } from 'next/server';
 import { createClient } from '@/utils/supabase/server';
 import { supabaseAdmin } from '@/utils/supabase/admin';
 import { getTodayDateString } from '@/lib/dateUtils';
+import { getVerifiedApiAuth, requireApiRole } from '@/lib/apiAuth';
+
+const RADAR_READ_ROLES = new Set(['Admin', 'Kesiswaan', 'Kepala Sekolah', 'Kurikulum', 'Superadmin']);
 
 // Normalisasi status presensi agar konsisten (Alpa, Alfa, Alpha, A)
 const normStatus = (val) => {
@@ -15,6 +18,10 @@ const normStatus = (val) => {
 
 export async function GET(req) {
 	try {
+		const auth = await getVerifiedApiAuth(req);
+		const authErr = requireApiRole(auth, RADAR_READ_ROLES, 'Akses Ditolak: Radar absensi & bolos khusus Tim Kesiswaan, Kurikulum, dan Pimpinan.');
+		if (authErr) return authErr;
+
 		const { searchParams } = new URL(req.url);
 		const tanggal = searchParams.get('tanggal') || getTodayDateString();
 		const filterKelas = searchParams.get('kelas');

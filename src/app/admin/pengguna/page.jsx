@@ -680,7 +680,7 @@ export default function PenggunaPage() {
 	}
 
 	return (
-		<div className='max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-6'>
+		<div className='max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-6 overflow-x-hidden'>
 			{/* Monitoring Banner for Kepala Sekolah */}
 			{currentUserRole === 'Kepala Sekolah' && (
 				<div className='p-4 bg-indigo-50 border-2 border-black rounded-2xl shadow-[4px_4px_0px_0px_#0D0D0D] flex items-center gap-3.5'>
@@ -843,8 +843,8 @@ export default function PenggunaPage() {
 			</div>
 
 			{/* Search & Filter Bar */}
-			<div className='bg-white border-2 border-black rounded-2xl p-4 shadow-[4px_4px_0px_0px_#0D0D0D] flex flex-col sm:flex-row items-center justify-between gap-3'>
-				<div className='relative w-full sm:w-80'>
+			<div className='bg-white border-2 border-black rounded-2xl p-4 shadow-[4px_4px_0px_0px_#0D0D0D] flex flex-col xl:flex-row items-stretch xl:items-center justify-between gap-3'>
+				<div className='relative w-full xl:w-72 shrink-0'>
 					<svg
 						className='w-5 h-5 text-gray-500 absolute left-3.5 top-1/2 -translate-y-1/2'
 						fill='none'
@@ -862,7 +862,7 @@ export default function PenggunaPage() {
 					/>
 				</div>
 
-				<div className='flex flex-wrap items-center gap-1.5 bg-yellow-100 p-1.5 border-2 border-black rounded-xl w-full sm:w-auto shrink-0 shadow-[2px_2px_0px_0px_#0D0D0D]'>
+				<div className='flex flex-wrap items-center gap-1.5 bg-yellow-100 p-1.5 border-2 border-black rounded-xl w-full xl:w-auto min-w-0 shadow-[2px_2px_0px_0px_#0D0D0D]'>
 					{[
 						{ id: 'all', label: 'Semua Role' },
 						{ id: 'Guru', label: 'Guru' },

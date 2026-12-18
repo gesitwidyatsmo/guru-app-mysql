@@ -94,11 +94,6 @@ export default function ProfilAjarPage() {
 					return;
 				}
 
-				if (profile.role === 'Admin') {
-					router.push('/');
-					return;
-				}
-
 				const userData = {
 					id_user: profile.id_user || '',
 					username: profile.username || '',
@@ -589,121 +584,165 @@ export default function ProfilAjarPage() {
 						</form>
 					</div>
 
-					{/* Right Column: E-Rapor Live Preview & Teaching Assignment Summary */}
+					{/* Right Column: E-Rapor Live Preview & Teaching Assignment Summary (Guru/Wali/Kurikulum/Kepsek) */}
 					<div className='lg:col-span-5 space-y-6'>
-						{/* Live E-Rapor Signature Preview */}
-						<div className='bg-white border-2 border-[#0D0D0D] rounded-3xl shadow-[5px_5px_0px_0px_#0D0D0D] p-5 sm:p-6 space-y-4'>
-							<div className='flex items-center justify-between gap-2'>
+						{['Guru', 'Wali Kelas', 'Kurikulum', 'Kepala Sekolah'].includes(userProfile.role) ? (
+							<>
+								{/* Live E-Rapor Signature Preview */}
+								<div className='bg-white border-2 border-[#0D0D0D] rounded-3xl shadow-[5px_5px_0px_0px_#0D0D0D] p-5 sm:p-6 space-y-4'>
+									<div className='flex items-center justify-between gap-2'>
+										<div className='flex items-center gap-2.5'>
+											<div className='w-9 h-9 bg-[#FFE8DC] border-2 border-[#0D0D0D] rounded-xl flex items-center justify-center shrink-0'>
+												<FileSignature className='w-4 h-4 text-[#E8451A]' strokeWidth={2.5} />
+											</div>
+											<div>
+												<h3 className='text-sm font-extrabold text-[#0D0D0D]'>
+													Pratinjau di E-Rapor
+												</h3>
+												<p className='text-[11px] font-medium text-gray-500'>
+													{userProfile.role === 'Kepala Sekolah'
+														? 'Tampilan blok tanda tangan Kepala Sekolah'
+														: 'Tampilan blok tanda tangan Wali Kelas'}
+												</p>
+											</div>
+										</div>
+										<span className='px-2 py-0.5 bg-[#00A693] text-white text-[10px] font-extrabold uppercase tracking-wider border border-[#0D0D0D] rounded-md'>
+											Live
+										</span>
+									</div>
+
+									<div className='bg-[#FFFDF9] border-2 border-dashed border-[#0D0D0D]/40 rounded-2xl p-5 text-center space-y-1'>
+										<p className='text-xs font-semibold text-gray-600'>
+											{userProfile.role === 'Kepala Sekolah'
+												? 'Kepala Sekolah,'
+												: waliClasses.length > 0
+												? `Wali Kelas ${waliClasses[0]},`
+												: 'Wali Kelas,'}
+										</p>
+										<div className='h-8' />
+										<p className='text-sm font-extrabold text-[#0D0D0D] underline underline-offset-4 break-words'>
+											{previewName}
+										</p>
+										<p className='text-xs font-mono font-bold text-gray-700 pt-0.5'>
+											NIP. {previewNip || '-'}
+										</p>
+									</div>
+
+									<p className='text-[11px] font-medium text-gray-500 leading-relaxed'>
+										Saat Anda menekan <span className='font-bold text-[#0D0D0D]'>Simpan Perubahan</span>, nama dan NIP di atas otomatis dipakai saat mencetak E-Rapor, Leger, dan Piagam.
+									</p>
+								</div>
+
+								{(userProfile.role === 'Guru' || userProfile.role === 'Wali Kelas') && (
+									<div className='bg-white border-2 border-[#0D0D0D] rounded-3xl shadow-[5px_5px_0px_0px_#0D0D0D] p-5 sm:p-6 space-y-5'>
+										<div className='flex items-center justify-between gap-2 pb-3 border-b-2 border-dashed border-gray-200'>
+											<div>
+												<h3 className='text-sm font-extrabold text-[#0D0D0D]'>Ringkasan Penugasan Ajar</h3>
+												<p className='text-[11px] font-medium text-gray-500'>
+													Kelas dan mata pelajaran yang tertaut ke akun Anda
+												</p>
+											</div>
+										</div>
+
+										{/* Kelas Tertaut */}
+										<div className='space-y-2.5'>
+											<div className='flex items-center justify-between'>
+												<span className='inline-flex items-center gap-1.5 text-xs font-extrabold text-[#0D0D0D]'>
+													<GraduationCap className='w-4 h-4 text-[#00A693]' strokeWidth={2.5} />
+													Kelas Tertaut
+												</span>
+												<span className='text-[11px] font-extrabold px-2 py-0.5 bg-[#E6F7F5] text-[#00A693] border border-[#00A693]/40 rounded-md'>
+													{myClasses.length} Kelas
+												</span>
+											</div>
+											{myClasses.length === 0 ? (
+												<div className='py-3.5 px-4 bg-[#FFF5F0] border-2 border-dashed border-gray-300 rounded-xl text-center'>
+													<p className='text-xs font-bold text-gray-500'>Belum ada kelas tertaut</p>
+												</div>
+											) : (
+												<div className='flex flex-wrap gap-2'>
+													{myClasses.map((kls, i) => (
+														<span
+															key={i}
+															className='bg-[#E6F7F5] text-[#0D0D0D] px-3 py-1 text-xs font-extrabold border-2 border-[#0D0D0D] rounded-xl shadow-[2px_2px_0px_0px_#0D0D0D]'>
+															{kls}
+														</span>
+													))}
+												</div>
+											)}
+										</div>
+
+										{/* Mapel Tertaut */}
+										<div className='space-y-2.5'>
+											<div className='flex items-center justify-between'>
+												<span className='inline-flex items-center gap-1.5 text-xs font-extrabold text-[#0D0D0D]'>
+													<BookOpen className='w-4 h-4 text-[#E8451A]' strokeWidth={2.5} />
+													Mapel Tertaut
+												</span>
+												<span className='text-[11px] font-extrabold px-2 py-0.5 bg-[#FFE8DC] text-[#E8451A] border border-[#E8451A]/40 rounded-md'>
+													{myMapels.length} Mapel
+												</span>
+											</div>
+											{myMapels.length === 0 ? (
+												<div className='py-3.5 px-4 bg-[#FFF5F0] border-2 border-dashed border-gray-300 rounded-xl text-center'>
+													<p className='text-xs font-bold text-gray-500'>Belum ada mapel tertaut</p>
+												</div>
+											) : (
+												<div className='flex flex-wrap gap-2'>
+													{myMapels.map((mpl, i) => (
+														<span
+															key={i}
+															className='bg-[#FFE8DC] text-[#0D0D0D] px-3 py-1 text-xs font-extrabold border-2 border-[#0D0D0D] rounded-xl shadow-[2px_2px_0px_0px_#0D0D0D]'>
+															{mpl}
+														</span>
+													))}
+												</div>
+											)}
+										</div>
+
+										<Link
+											href='/kelas?bukaPenugasan=true'
+											className='w-full py-2.5 px-4 bg-[#F5C518] text-[#0D0D0D] font-extrabold text-xs sm:text-sm border-2 border-[#0D0D0D] rounded-xl shadow-[3px_3px_0px_0px_#0D0D0D] hover:-translate-y-0.5 hover:shadow-[4px_4px_0px_0px_#0D0D0D] active:translate-y-0.5 active:shadow-none transition-all flex items-center justify-between'>
+											<span>Kelola Ceklis Ajar</span>
+											<ArrowRight className='w-4 h-4' strokeWidth={2.5} />
+										</Link>
+									</div>
+								)}
+							</>
+						) : (
+							<div className='bg-white border-2 border-[#0D0D0D] rounded-3xl shadow-[5px_5px_0px_0px_#0D0D0D] p-5 sm:p-6 space-y-4'>
 								<div className='flex items-center gap-2.5'>
-									<div className='w-9 h-9 bg-[#FFE8DC] border-2 border-[#0D0D0D] rounded-xl flex items-center justify-center shrink-0'>
-										<FileSignature className='w-4 h-4 text-[#E8451A]' strokeWidth={2.5} />
+									<div className='w-9 h-9 bg-[#FFF5F0] border-2 border-[#0D0D0D] rounded-xl flex items-center justify-center shrink-0'>
+										<ShieldCheck className='w-4 h-4 text-[#2F80ED]' strokeWidth={2.5} />
 									</div>
 									<div>
-										<h3 className='text-sm font-extrabold text-[#0D0D0D]'>
-											Pratinjau di E-Rapor
-										</h3>
+										<h3 className='text-sm font-extrabold text-[#0D0D0D]'>Informasi Portal Akun</h3>
 										<p className='text-[11px] font-medium text-gray-500'>
-											Tampilan blok tanda tangan Wali Kelas
+											Akun {userProfile.role || 'Pengguna'} aktif pada sistem GuruApp
 										</p>
 									</div>
 								</div>
-								<span className='px-2 py-0.5 bg-[#00A693] text-white text-[10px] font-extrabold uppercase tracking-wider border border-[#0D0D0D] rounded-md'>
-									Live
-								</span>
-							</div>
-
-							<div className='bg-[#FFFDF9] border-2 border-dashed border-[#0D0D0D]/40 rounded-2xl p-5 text-center space-y-1'>
-								<p className='text-xs font-semibold text-gray-600'>
-									{waliClasses.length > 0 ? `Wali Kelas ${waliClasses[0]},` : 'Wali Kelas,'}
+								<p className='text-xs font-medium text-gray-600 leading-relaxed'>
+									Perubahan nama lengkap, NIP, atau kata sandi di halaman ini langsung memperbarui sesi login Anda dan nama petugas pada dokumen yang diterbitkan oleh peran <span className='font-bold text-[#0D0D0D]'>{userProfile.role}</span>.
 								</p>
-								<div className='h-8' />
-								<p className='text-sm font-extrabold text-[#0D0D0D] underline underline-offset-4 break-words'>
-									{previewName}
-								</p>
-								<p className='text-xs font-mono font-bold text-gray-700 pt-0.5'>
-									NIP. {previewNip || '-'}
-								</p>
+								<Link
+									href={
+										userProfile.role === 'Admin'
+											? '/admin'
+											: userProfile.role === 'Bendahara'
+											? '/bendahara'
+											: userProfile.role === 'Kesiswaan'
+											? '/kesiswaan'
+											: ['Keamanan', 'Keamanan Putra', 'Keamanan Putri'].includes(userProfile.role)
+											? '/keamanan'
+											: '/'
+									}
+									className='w-full py-2.5 px-4 bg-[#F5C518] text-[#0D0D0D] font-extrabold text-xs sm:text-sm border-2 border-[#0D0D0D] rounded-xl shadow-[3px_3px_0px_0px_#0D0D0D] hover:-translate-y-0.5 transition-all flex items-center justify-between'>
+									<span>Kembali ke Portal {userProfile.role}</span>
+									<ArrowRight className='w-4 h-4' strokeWidth={2.5} />
+								</Link>
 							</div>
-
-							<p className='text-[11px] font-medium text-gray-500 leading-relaxed'>
-								Saat Anda menekan <span className='font-bold text-[#0D0D0D]'>Simpan Perubahan</span>, nama dan NIP di atas otomatis dipakai saat mencetak E-Rapor, Leger, dan Piagam.
-							</p>
-						</div>
-
-						{/* Ringkasan Ajar */}
-						<div className='bg-white border-2 border-[#0D0D0D] rounded-3xl shadow-[5px_5px_0px_0px_#0D0D0D] p-5 sm:p-6 space-y-5'>
-							<div className='flex items-center justify-between gap-2 pb-3 border-b-2 border-dashed border-gray-200'>
-								<div>
-									<h3 className='text-sm font-extrabold text-[#0D0D0D]'>Ringkasan Penugasan Ajar</h3>
-									<p className='text-[11px] font-medium text-gray-500'>
-										Kelas dan mata pelajaran yang tertaut ke akun Anda
-									</p>
-								</div>
-							</div>
-
-							{/* Kelas Tertaut */}
-							<div className='space-y-2.5'>
-								<div className='flex items-center justify-between'>
-									<span className='inline-flex items-center gap-1.5 text-xs font-extrabold text-[#0D0D0D]'>
-										<GraduationCap className='w-4 h-4 text-[#00A693]' strokeWidth={2.5} />
-										Kelas Tertaut
-									</span>
-									<span className='text-[11px] font-extrabold px-2 py-0.5 bg-[#E6F7F5] text-[#00A693] border border-[#00A693]/40 rounded-md'>
-										{myClasses.length} Kelas
-									</span>
-								</div>
-								{myClasses.length === 0 ? (
-									<div className='py-3.5 px-4 bg-[#FFF5F0] border-2 border-dashed border-gray-300 rounded-xl text-center'>
-										<p className='text-xs font-bold text-gray-500'>Belum ada kelas tertaut</p>
-									</div>
-								) : (
-									<div className='flex flex-wrap gap-2'>
-										{myClasses.map((kls, i) => (
-											<span
-												key={i}
-												className='bg-[#E6F7F5] text-[#0D0D0D] px-3 py-1 text-xs font-extrabold border-2 border-[#0D0D0D] rounded-xl shadow-[2px_2px_0px_0px_#0D0D0D]'>
-												{kls}
-											</span>
-										))}
-									</div>
-								)}
-							</div>
-
-							{/* Mapel Tertaut */}
-							<div className='space-y-2.5'>
-								<div className='flex items-center justify-between'>
-									<span className='inline-flex items-center gap-1.5 text-xs font-extrabold text-[#0D0D0D]'>
-										<BookOpen className='w-4 h-4 text-[#E8451A]' strokeWidth={2.5} />
-										Mapel Tertaut
-									</span>
-									<span className='text-[11px] font-extrabold px-2 py-0.5 bg-[#FFE8DC] text-[#E8451A] border border-[#E8451A]/40 rounded-md'>
-										{myMapels.length} Mapel
-									</span>
-								</div>
-								{myMapels.length === 0 ? (
-									<div className='py-3.5 px-4 bg-[#FFF5F0] border-2 border-dashed border-gray-300 rounded-xl text-center'>
-										<p className='text-xs font-bold text-gray-500'>Belum ada mapel tertaut</p>
-									</div>
-								) : (
-									<div className='flex flex-wrap gap-2'>
-										{myMapels.map((mpl, i) => (
-											<span
-												key={i}
-												className='bg-[#FFE8DC] text-[#0D0D0D] px-3 py-1 text-xs font-extrabold border-2 border-[#0D0D0D] rounded-xl shadow-[2px_2px_0px_0px_#0D0D0D]'>
-												{mpl}
-											</span>
-										))}
-									</div>
-								)}
-							</div>
-
-							<Link
-								href='/kelas?bukaPenugasan=true'
-								className='w-full py-2.5 px-4 bg-[#F5C518] text-[#0D0D0D] font-extrabold text-xs sm:text-sm border-2 border-[#0D0D0D] rounded-xl shadow-[3px_3px_0px_0px_#0D0D0D] hover:-translate-y-0.5 hover:shadow-[4px_4px_0px_0px_#0D0D0D] active:translate-y-0.5 active:shadow-none transition-all flex items-center justify-between'>
-								<span>Kelola Ceklis Ajar</span>
-								<ArrowRight className='w-4 h-4' strokeWidth={2.5} />
-							</Link>
-						</div>
+						)}
 					</div>
 				</div>
 			</div>

@@ -80,18 +80,25 @@ export default function BendaharaJTMPage() {
 		loadData();
 	}, []);
 
-	// Filter dewan guru
+	// Filter pegawai pengajar / struktural
 	const guruList = useMemo(() => {
-		return users.filter((u) => u.role === 'Guru');
-	}, [users]);
+		return users.filter((u) => {
+			if (u.role === 'Guru') return true;
+			if (u.role === 'Kepala Sekolah') return true;
+			if (settings.user_jabatan_map && settings.user_jabatan_map[u.id_user]) return true;
+			return false;
+		});
+	}, [users, settings]);
 
-	// Set nama wali kelas
-	const waliKelasNames = useMemo(() => {
+	// Set id_user & nama wali kelas
+	const { waliKelasIds, waliKelasNames } = useMemo(() => {
+		const ids = new Set();
 		const names = new Set();
 		kelas.forEach((k) => {
+			if (k.id_wali_kelas) ids.add(String(k.id_wali_kelas).trim());
 			if (k.wali_kelas) names.add(String(k.wali_kelas).trim().toLowerCase());
 		});
-		return names;
+		return { waliKelasIds: ids, waliKelasNames: names };
 	}, [kelas]);
 
 	// Cross validation map
@@ -99,10 +106,11 @@ export default function BendaharaJTMPage() {
 		return buildCrossValidationMap(absensiSessions);
 	}, [absensiSessions]);
 
-	// Filter jurnal sesuai tanggal yang dipilih
+	// Filter jurnal sah sesuai tanggal yang dipilih (abaikan draft bentrok)
 	const filteredJournals = useMemo(() => {
 		return journals.filter((j) => {
 			if (!j.tanggal) return false;
+			if (j.status_verifikasi === 'draft_bentrok' || j.status_kehadiran === 'Draft Bentrok') return false;
 			if (startDate && j.tanggal < startDate) return false;
 			if (endDate && j.tanggal > endDate) return false;
 			return true;
@@ -114,8 +122,10 @@ export default function BendaharaJTMPage() {
 		const map = {};
 
 		guruList.forEach((g) => {
-			const isWali = waliKelasNames.has(String(g.nama_lengkap || '').trim().toLowerCase()) ||
-						   waliKelasNames.has(String(g.username || '').trim().toLowerCase());
+			const isWali =
+				waliKelasIds.has(String(g.id_user || '').trim()) ||
+				waliKelasNames.has(String(g.nama_lengkap || '').trim().toLowerCase()) ||
+				waliKelasNames.has(String(g.username || '').trim().toLowerCase());
 			const tingkatan = getGuruTingkatanInfo(g.id_user, settings);
 
 			map[g.id_user] = {
@@ -160,7 +170,7 @@ export default function BendaharaJTMPage() {
 		}
 
 		return list.sort((a, b) => b.totalJP - a.totalJP);
-	}, [guruList, filteredJournals, waliKelasNames, settings, crossMap, searchQuery]);
+	}, [guruList, filteredJournals, waliKelasIds, waliKelasNames, settings, crossMap, searchQuery]);
 
 	// Total ringkasan
 	const totalJPAll = useMemo(() => guruJTMList.reduce((acc, c) => acc + c.totalJP, 0), [guruJTMList]);

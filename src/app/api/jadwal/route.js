@@ -143,7 +143,12 @@ export async function DELETE(req) {
 		const userId = req.headers.get('x-user-id');
 		if (!userId) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
-		const { id } = await req.json();
+		const { searchParams } = new URL(req.url);
+		let id = searchParams.get('id');
+		if (!id) {
+			const body = await req.json().catch(() => ({}));
+			id = body?.id;
+		}
 		if (!id) return NextResponse.json({ error: 'ID diperlukan' }, { status: 400 });
 
 		const supabase = await createClient();

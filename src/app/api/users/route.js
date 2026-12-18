@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import bcrypt from 'bcryptjs';
 import { createClient } from '@/utils/supabase/server';
 import { supabaseAdmin } from '@/utils/supabase/admin';
+import { recordAuditLog } from '@/lib/auditLog';
 
 export const dynamic = 'force-dynamic';
 
@@ -101,6 +102,16 @@ export async function POST(req) {
 			return NextResponse.json({ error: `Gagal membuat profil pengguna: ${profileError.message}` }, { status: 500 });
 		}
 
+		await recordAuditLog({
+			actorId: req.headers.get('x-user-id'),
+			actorRole: roleHeader,
+			actorName: req.headers.get('x-user-name') ? decodeURIComponent(req.headers.get('x-user-name')) : '',
+			action: 'create_user',
+			entityType: 'users',
+			entityId: newUserId,
+			details: { username: cleanUsername, role },
+		});
+
 		return NextResponse.json({ success: true, message: 'Akun berhasil ditambahkan', id: newUserId }, { status: 201 });
 	} catch (error) {
 		console.error('Error POST Pengguna:', error);
@@ -167,6 +178,16 @@ export async function PUT(req) {
 			}
 		}
 
+		await recordAuditLog({
+			actorId: req.headers.get('x-user-id'),
+			actorRole: roleHeader,
+			actorName: req.headers.get('x-user-name') ? decodeURIComponent(req.headers.get('x-user-name')) : '',
+			action: 'update_user',
+			entityType: 'users',
+			entityId: id_user,
+			details: { updated_fields: Object.keys(profileUpdates).filter((k) => k !== 'password_hash'), password_changed: Boolean(profileUpdates.password_hash) },
+		});
+
 		return NextResponse.json({ success: true, message: 'Informasi pengguna berhasil dimutakhirkan.' }, { status: 200 });
 	} catch (error) {
 		console.error('Error PUT Pengguna:', error);
@@ -216,6 +237,15 @@ export async function DELETE(req) {
 			console.error('Delete User Error:', deleteError.message);
 			return NextResponse.json({ error: 'Gagal menghapus akun pengguna.' }, { status: 500 });
 		}
+
+		await recordAuditLog({
+			actorId: loggedInUserId,
+			actorRole: roleHeader,
+			actorName: req.headers.get('x-user-name') ? decodeURIComponent(req.headers.get('x-user-name')) : '',
+			action: 'delete_user',
+			entityType: 'users',
+			entityId: id_user,
+		});
 
 		return NextResponse.json({ success: true, message: 'Akun Pengguna dicabut selamanya.' }, { status: 200 });
 	} catch (error) {

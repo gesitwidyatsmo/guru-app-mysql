@@ -4,39 +4,22 @@ import { supabaseAdmin } from '@/utils/supabase/admin';
 import { normalizeJamKe, findConflictingSession, checkJamOverlap } from '@/lib/absensiUtils';
 import { calculateDurationMinutes, getExpectedScheduleTimes } from '@/lib/kbmRealtimeUtils';
 import { autoResolveFreedDrafts } from '@/lib/kbmConflictAutoResolver';
+import { getVerifiedApiAuth } from '@/lib/apiAuth';
+import { recordAuditLog } from '@/lib/auditLog';
 
 export const dynamic = 'force-dynamic';
 
-async function checkAdminAuth(req, supabase) {
-	let role = req.headers.get('x-user-role');
-	let userId = req.headers.get('x-user-id');
+const ADMIN_JURNAL_READ_ROLES = new Set(['Admin', 'Kurikulum', 'Kepala Sekolah', 'Superadmin']);
+const ADMIN_JURNAL_WRITE_ROLES = new Set(['Admin', 'Kurikulum', 'Superadmin']);
 
-	// Fallback 1: Cek cookie user_role & user_id dari request
-	if (!role || !userId) {
-		role = req.cookies.get('user_role')?.value;
-		userId = req.cookies.get('user_id')?.value;
-	}
-
-	if (role) role = decodeURIComponent(role).trim();
-
-	// Fallback 2: Cek sesi Supabase Auth & ambil data profile via supabaseAdmin
-	if (!role || !userId) {
-		const { data: { user } } = await supabase.auth.getUser();
-		if (user) {
-			const { data: profile } = await supabaseAdmin
-				.from('users')
-				.select('id_user, role')
-				.eq('id_user', user.id)
-				.single();
-			if (profile) {
-				role = profile.role;
-				userId = profile.id_user;
-			}
-		}
-	}
-
-	const isAuthorized = role === 'Admin' || role === 'Kurikulum' || role === 'Kepala Sekolah';
-	return { isAuthorized, role, userId };
+async function checkAdminAuth(req, _supabase, { requireWrite = false } = {}) {
+	const auth = await getVerifiedApiAuth(req);
+	const role = auth?.role || null;
+	const userId = auth?.userId || null;
+	const userName = auth?.userName || '';
+	const allowed = requireWrite ? ADMIN_JURNAL_WRITE_ROLES : ADMIN_JURNAL_READ_ROLES;
+	const isAuthorized = Boolean(userId && role && allowed.has(role));
+	return { isAuthorized, role, userId, userName };
 }
 
 // ---------------------------------------------------------------------------
@@ -226,10 +209,10 @@ export async function GET(req) {
 export async function POST(req) {
 	try {
 		const supabase = await createClient();
-		const { isAuthorized, role, userId } = await checkAdminAuth(req, supabase);
+		const { isAuthorized, role, userId } = await checkAdminAuth(req, supabase, { requireWrite: true });
 
 		if (!isAuthorized) {
-			return NextResponse.json({ error: 'Akses Ditolak: Khusus Admin atau Kurikulum.' }, { status: 403 });
+			return NextResponse.json({ error: 'Akses Ditolak: Khusus Admin atau Kurikulum (Kepala Sekolah hanya-baca).' }, { status: 403 });
 		}
 
 		const body = await req.json();
@@ -475,10 +458,10 @@ export async function POST(req) {
 export async function PUT(req) {
 	try {
 		const supabase = await createClient();
-		const { isAuthorized } = await checkAdminAuth(req, supabase);
+		const { isAuthorized } = await checkAdminAuth(req, supabase, { requireWrite: true });
 
 		if (!isAuthorized) {
-			return NextResponse.json({ error: 'Akses Ditolak: Khusus Admin.' }, { status: 403 });
+			return NextResponse.json({ error: 'Akses Ditolak: Khusus Admin atau Kurikulum (Kepala Sekolah hanya-baca).' }, { status: 403 });
 		}
 
 		const body = await req.json();
@@ -631,10 +614,10 @@ export async function PUT(req) {
 export async function DELETE(req) {
 	try {
 		const supabase = await createClient();
-		const { isAuthorized } = await checkAdminAuth(req, supabase);
+		const { isAuthorized, role: actorRole, userId: actorId, userName: actorName } = await checkAdminAuth(req, supabase, { requireWrite: true });
 
 		if (!isAuthorized) {
-			return NextResponse.json({ error: 'Akses Ditolak: Khusus Admin.' }, { status: 403 });
+			return NextResponse.json({ error: 'Akses Ditolak: Khusus Admin atau Kurikulum (Kepala Sekolah hanya-baca).' }, { status: 403 });
 		}
 
 		const { searchParams } = new URL(req.url);
@@ -657,6 +640,15 @@ export async function DELETE(req) {
 
 		// Otomatis bebaskan draft antrean yang sebelumnya terhalang oleh jurnal ini
 		if (journal) {
+			await recordAuditLog({
+				actorId,
+				actorRole,
+				actorName,
+				action: 'delete_admin_jurnal',
+				entityType: 'jurnal',
+				entityId: id,
+				details: { kelas: journal.kelas, mapel: journal.mapel, tanggal: journal.tanggal, deleteAbsensi },
+			});
 			await autoResolveFreedDrafts({
 				sourceJournalId: id,
 				oldData: journal,

@@ -1,6 +1,8 @@
 import { NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/utils/supabase/admin';
 import { getTodayDateString } from '@/lib/dateUtils';
+import { getVerifiedApiAuth, requireApiRole } from '@/lib/apiAuth';
+import { recordAuditLog } from '@/lib/auditLog';
 
 export const dynamic = 'force-dynamic';
 
@@ -12,11 +14,26 @@ function generateNomorSurat(tanggal) {
 }
 
 const isSecurityRole = (role) => ['Admin', 'Keamanan', 'Keamanan Putra', 'Keamanan Putri'].includes(role);
+const SURAT_READ_ROLES = new Set([
+	'Admin',
+	'Kepala Sekolah',
+	'Kesiswaan',
+	'Kurikulum',
+	'Superadmin',
+	'Keamanan',
+	'Keamanan Putra',
+	'Keamanan Putri',
+	'Guru',
+	'Wali Kelas',
+]);
 
 // GET: Ambil daftar surat izin keamanan
 export async function GET(req) {
 	try {
-		const role = req.headers.get('x-user-role');
+		const auth = await getVerifiedApiAuth(req);
+		const authErr = requireApiRole(auth, SURAT_READ_ROLES, 'Akses Ditolak: Anda tidak memiliki izin melihat surat pos keamanan.');
+		if (authErr) return authErr;
+		const role = auth.role;
 		const { searchParams } = new URL(req.url);
 		const tanggal = searchParams.get('tanggal');
 		const kelas = searchParams.get('kelas');
@@ -66,7 +83,7 @@ export async function GET(req) {
 				return NextResponse.json({
 					data: [],
 					tableReady: false,
-					message: 'Tabel keamanan_surat_izin belum dibuat atau kolom belum lengkap. Jalankan migrations/update_role_keamanan_putra_putri_and_uks.sql di SQL Editor Supabase.',
+					message: 'Tabel keamanan_surat_izin belum dibuat atau kolom belum lengkap. Jalankan migrasi SQL update_role_keamanan_putra_putri_and_uks.sql pada database MySQL.',
 				});
 			}
 			throw error;
@@ -85,9 +102,13 @@ export async function GET(req) {
 // POST: Terbitkan surat izin baru
 export async function POST(req) {
 	try {
-		const role = req.headers.get('x-user-role');
-		const userId = req.headers.get('x-user-id');
-		const userName = req.headers.get('x-user-name') ? decodeURIComponent(req.headers.get('x-user-name')) : 'Petugas Keamanan';
+		const auth = await getVerifiedApiAuth(req);
+		if (!auth?.userId || !auth?.role) {
+			return NextResponse.json({ error: 'Unauthorized: Sesi login tidak valid.' }, { status: 401 });
+		}
+		const role = auth.role;
+		const userId = auth.userId;
+		const userName = auth.userName || 'Petugas Keamanan';
 
 		if (!isSecurityRole(role)) {
 			return NextResponse.json(
@@ -204,7 +225,7 @@ export async function POST(req) {
 		if (error) {
 			if (error.code === 'PGRST205' || String(error.message).includes('keamanan_surat_izin')) {
 				return NextResponse.json({
-					error: 'Tabel keamanan_surat_izin belum siap di Supabase. Silakan jalankan file migrations/update_role_keamanan_putra_putri_and_uks.sql di SQL Editor Supabase terlebih dahulu.',
+					error: 'Tabel keamanan_surat_izin belum siap di database. Silakan jalankan file migrations/update_role_keamanan_putra_putri_and_uks.sql terlebih dahulu.',
 					tableReady: false,
 				}, { status: 400 });
 			}
@@ -225,7 +246,11 @@ export async function POST(req) {
 // PATCH: Perbarui status surat (misal siswa kembali ke sekolah/kelas, atau dibatalkan)
 export async function PATCH(req) {
 	try {
-		const role = req.headers.get('x-user-role');
+		const auth = await getVerifiedApiAuth(req);
+		if (!auth?.userId || !auth?.role) {
+			return NextResponse.json({ error: 'Unauthorized: Sesi login tidak valid.' }, { status: 401 });
+		}
+		const role = auth.role;
 		if (!isSecurityRole(role)) {
 			return NextResponse.json(
 				{ error: 'Akses Ditolak: Hanya Petugas Keamanan atau Admin yang dapat memperbarui status surat.' },
@@ -238,6 +263,30 @@ export async function PATCH(req) {
 
 		if (!id) {
 			return NextResponse.json({ error: 'ID Surat wajib disertakan' }, { status: 400 });
+		}
+
+		const { data: existingSurat, error: findErr } = await supabaseAdmin
+			.from('keamanan_surat_izin')
+			.select('id, nomor_surat, jenis_kelamin, nama_siswa')
+			.eq('id', id)
+			.maybeSingle();
+
+		if (findErr) throw findErr;
+		if (!existingSurat) {
+			return NextResponse.json({ error: 'Surat izin tidak ditemukan.' }, { status: 404 });
+		}
+
+		if (role === 'Keamanan Putra' && existingSurat.jenis_kelamin === 'Perempuan') {
+			return NextResponse.json(
+				{ error: 'Akses Dibatasi: Petugas Keamanan Putra tidak berwenang mengubah surat santriwati putri.' },
+				{ status: 403 }
+			);
+		}
+		if (role === 'Keamanan Putri' && existingSurat.jenis_kelamin === 'Laki-laki') {
+			return NextResponse.json(
+				{ error: 'Akses Dibatasi: Petugas Keamanan Putri tidak berwenang mengubah surat santri putra.' },
+				{ status: 403 }
+			);
 		}
 
 		const updates = {
@@ -257,6 +306,18 @@ export async function PATCH(req) {
 
 		if (error) throw error;
 
+		if (status_surat === 'dibatalkan') {
+			await recordAuditLog({
+				actorId: auth.userId,
+				actorRole: role,
+				actorName: auth.userName,
+				action: 'cancel_keamanan_surat',
+				entityType: 'keamanan_surat_izin',
+				entityId: id,
+				details: { nomor_surat: existingSurat.nomor_surat, nama_siswa: existingSurat.nama_siswa },
+			});
+		}
+
 		return NextResponse.json({
 			success: true,
 			data,
@@ -271,7 +332,11 @@ export async function PATCH(req) {
 // DELETE: Hapus surat jika terjadi kesalahan fatal
 export async function DELETE(req) {
 	try {
-		const role = req.headers.get('x-user-role');
+		const auth = await getVerifiedApiAuth(req);
+		if (!auth?.userId || !auth?.role) {
+			return NextResponse.json({ error: 'Unauthorized: Sesi login tidak valid.' }, { status: 401 });
+		}
+		const role = auth.role;
 		if (role !== 'Admin') {
 			return NextResponse.json(
 				{ error: 'Akses Ditolak: Demi integritas audit pos keamanan, hanya Administrator yang berwenang menghapus permanen surat izin.' },
@@ -292,6 +357,15 @@ export async function DELETE(req) {
 			.eq('id', id);
 
 		if (error) throw error;
+
+		await recordAuditLog({
+			actorId: auth.userId,
+			actorRole: role,
+			actorName: auth.userName,
+			action: 'delete_keamanan_surat',
+			entityType: 'keamanan_surat_izin',
+			entityId: id,
+		});
 
 		return NextResponse.json({
 			success: true,

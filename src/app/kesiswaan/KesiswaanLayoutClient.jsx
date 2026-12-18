@@ -202,6 +202,13 @@ export default function KesiswaanLayoutClient({ children, initialRole = 'Kesiswa
 							</div>
 						</div>
 
+						<Link
+							href='/profil'
+							onClick={() => setSidebarOpen(false)}
+							className='w-full py-2 bg-white hover:bg-violet-100 text-black font-black text-xs rounded-xl border-2 border-black shadow-[2px_2px_0px_0px_#0D0D0D] flex items-center justify-center gap-2 transition-all'>
+							<span>👤 Profil &amp; Sandi</span>
+						</Link>
+
 						<button
 							onClick={handleLogout}
 							disabled={isLoggingOut}

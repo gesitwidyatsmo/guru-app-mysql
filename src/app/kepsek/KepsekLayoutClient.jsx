@@ -313,7 +313,13 @@ export default function KepsekLayoutClient({ children, initialName = 'Kepala Sek
 			</div>
 
 			{/* Bottom Action Footer */}
-			<div className='p-4 border-t-2 border-black bg-indigo-50/50'>
+			<div className='p-4 border-t-2 border-black bg-indigo-50/50 space-y-2'>
+				<Link
+					href='/profil'
+					onClick={() => isMobile && setIsMobileOpen(false)}
+					className='w-full flex items-center justify-center gap-2 py-2 px-3 bg-white hover:bg-indigo-100 text-black border-2 border-black rounded-xl text-xs font-black uppercase shadow-[2px_2px_0px_0px_#0D0D0D] transition-all'>
+					<span>👤 Profil &amp; Sandi</span>
+				</Link>
 				<button
 					onClick={handleLogout}
 					className='w-full flex items-center justify-center gap-2 py-2.5 px-3 bg-rose-500 hover:bg-rose-600 text-white border-2 border-black rounded-xl text-xs font-black uppercase shadow-[2px_2px_0px_0px_#0D0D0D] transition-all cursor-pointer'>

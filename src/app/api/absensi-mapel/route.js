@@ -195,8 +195,9 @@ export async function POST(req) {
 	try {
 		const userId = req.headers.get('x-user-id');
 		const role = req.headers.get('x-user-role');
-		if (role === 'Kepala Sekolah') {
-			return NextResponse.json({ error: 'Akses Ditolak: Kepala Sekolah hanya memiliki hak akses pantau (read-only).' }, { status: 403 });
+		const ABSENSI_MAPEL_WRITE_ROLES = new Set(['Admin', 'Kurikulum', 'Superadmin', 'Guru', 'Wali Kelas']);
+		if (!role || !ABSENSI_MAPEL_WRITE_ROLES.has(role)) {
+			return NextResponse.json({ error: 'Akses Ditolak: Peran Anda tidak memiliki izin mencatat atau mengubah presensi mapel.' }, { status: 403 });
 		}
 
 		const body = await req.json();
@@ -404,8 +405,9 @@ export async function POST(req) {
 export async function DELETE(req) {
 	try {
 		const role = req.headers.get('x-user-role');
-		if (role === 'Kepala Sekolah') {
-			return NextResponse.json({ error: 'Akses Ditolak: Kepala Sekolah hanya memiliki hak akses pantau (read-only).' }, { status: 403 });
+		const ABSENSI_MAPEL_WRITE_ROLES = new Set(['Admin', 'Kurikulum', 'Superadmin', 'Guru', 'Wali Kelas']);
+		if (!role || !ABSENSI_MAPEL_WRITE_ROLES.has(role)) {
+			return NextResponse.json({ error: 'Akses Ditolak: Peran Anda tidak memiliki izin menghapus presensi mapel.' }, { status: 403 });
 		}
 		const userId = req.headers.get('x-user-id');
 

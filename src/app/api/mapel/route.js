@@ -415,7 +415,12 @@ export async function DELETE(request) {
 	const { error: authErr, db: supabase } = await requireMapelWriteAuth(request);
 	if (authErr) return authErr;
 	try {
-		const { id } = await request.json();
+		const { searchParams } = new URL(request.url);
+		let id = searchParams.get('id');
+		if (!id) {
+			const body = await request.json().catch(() => ({}));
+			id = body?.id;
+		}
 		if (!id) {
 			return NextResponse.json({ error: 'ID mata pelajaran wajib diisi.' }, { status: 400 });
 		}

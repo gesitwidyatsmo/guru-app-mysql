@@ -9,15 +9,37 @@ export const ROLES = {
 	BENDAHARA: 'Bendahara',
 	KESISWAAN: 'Kesiswaan',
 	KURIKULUM: 'Kurikulum',
-	WALI_KELAS: 'Wali Kelas',
-	WALI_MURID: 'Wali Murid',
 	KEAMANAN: 'Keamanan',
 	KEAMANAN_PUTRA: 'Keamanan Putra',
 	KEAMANAN_PUTRI: 'Keamanan Putri',
+	// Role berbasis penugasan rombel (`kelas.id_wali_kelas`) atau rencana pengembangan lanjutan:
+	WALI_KELAS: 'Wali Kelas',
+	WALI_MURID: 'Wali Murid',
 	GURU_BK: 'Guru BK',
 	TATA_USAHA: 'Tata Usaha',
 	SISWA: 'Siswa',
 };
+
+// Role akun aktif yang memiliki portal/login tersendiri
+export const ACTIVE_ACCOUNT_ROLES = [
+	ROLES.ADMIN,
+	ROLES.GURU,
+	ROLES.KEPALA_SEKOLAH,
+	ROLES.BENDAHARA,
+	ROLES.KESISWAAN,
+	ROLES.KURIKULUM,
+	ROLES.KEAMANAN,
+	ROLES.KEAMANAN_PUTRA,
+	ROLES.KEAMANAN_PUTRI,
+];
+
+// Role yang baru dipersiapkan secara konstanta dan belum memiliki portal akun tersendiri
+export const PLANNED_ACCOUNT_ROLES = [
+	ROLES.WALI_MURID,
+	ROLES.GURU_BK,
+	ROLES.TATA_USAHA,
+	ROLES.SISWA,
+];
 
 // Pengelompokan Role
 export const MANAGEMENT_ROLES = [ROLES.ADMIN, ROLES.KEPALA_SEKOLAH, ROLES.BENDAHARA, ROLES.KESISWAAN, ROLES.KURIKULUM];

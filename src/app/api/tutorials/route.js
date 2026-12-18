@@ -74,7 +74,7 @@ export async function GET(req) {
 						tutorials: [],
 						options,
 						tableReady: false,
-						message: 'Tabel tutorials belum dibuat di database. Jalankan file migrasi 20261204_add_tutorials_table.sql di Supabase SQL Editor.',
+						message: 'Tabel tutorials belum dibuat di database. Jalankan migrasi 20261204_add_tutorials_table.sql terlebih dahulu.',
 					},
 					{ status: 200 }
 				);

@@ -2,6 +2,10 @@ import { NextResponse } from 'next/server';
 import { createClient } from '@/utils/supabase/server';
 import { supabaseAdmin } from '@/utils/supabase/admin';
 import { getTodayDateString } from '@/lib/dateUtils';
+import { getVerifiedApiAuth, requireApiRole } from '@/lib/apiAuth';
+
+const SANKSI_READ_ROLES = new Set(['Admin', 'Kesiswaan', 'Kepala Sekolah', 'Kurikulum', 'Superadmin', 'Guru', 'Wali Kelas']);
+const SANKSI_WRITE_ROLES = new Set(['Admin', 'Kesiswaan', 'Superadmin']);
 
 // Helper nomor surat otomatis
 function generateNoSurat(jenis = 'SP1') {
@@ -18,11 +22,9 @@ function generateNoSurat(jenis = 'SP1') {
 // ===========================================================================
 export async function GET(req) {
 	try {
-		const role = req.headers.get('x-user-role');
-		const allowedRoles = ['Admin', 'Kesiswaan', 'Kepala Sekolah', 'Guru'];
-		if (role && !allowedRoles.includes(role)) {
-			return NextResponse.json({ error: 'Akses Ditolak' }, { status: 403 });
-		}
+		const auth = await getVerifiedApiAuth(req);
+		const authErr = requireApiRole(auth, SANKSI_READ_ROLES, 'Akses Ditolak');
+		if (authErr) return authErr;
 
 		const { searchParams } = new URL(req.url);
 		const status = searchParams.get('status');
@@ -74,15 +76,10 @@ export async function GET(req) {
 // ===========================================================================
 export async function POST(req) {
 	try {
-		const role = req.headers.get('x-user-role');
-		if (role !== 'Admin' && role !== 'Kesiswaan') {
-			return NextResponse.json(
-				{ error: 'Akses Ditolak: Hanya Tim Kesiswaan atau Administrator yang dapat menerbitkan sanksi/SP.' },
-				{ status: 403 }
-			);
-		}
-
-		const userId = req.headers.get('x-user-id');
+		const auth = await getVerifiedApiAuth(req);
+		const authErr = requireApiRole(auth, SANKSI_WRITE_ROLES, 'Akses Ditolak: Hanya Tim Kesiswaan atau Administrator yang dapat menerbitkan sanksi/SP.');
+		if (authErr) return authErr;
+		const userId = auth.userId;
 		const body = await req.json();
 		const {
 			siswa_id,
@@ -147,10 +144,9 @@ export async function POST(req) {
 // ===========================================================================
 export async function PUT(req) {
 	try {
-		const role = req.headers.get('x-user-role');
-		if (role !== 'Admin' && role !== 'Kesiswaan') {
-			return NextResponse.json({ error: 'Akses Ditolak' }, { status: 403 });
-		}
+		const auth = await getVerifiedApiAuth(req);
+		const authErr = requireApiRole(auth, SANKSI_WRITE_ROLES, 'Akses Ditolak');
+		if (authErr) return authErr;
 
 		const body = await req.json();
 		const { id, status_penyelesaian, tindak_lanjut, tanggal_panggilan, batas_waktu_skorsing } = body;
@@ -187,10 +183,9 @@ export async function PUT(req) {
 // ===========================================================================
 export async function DELETE(req) {
 	try {
-		const role = req.headers.get('x-user-role');
-		if (role !== 'Admin' && role !== 'Kesiswaan') {
-			return NextResponse.json({ error: 'Akses Ditolak' }, { status: 403 });
-		}
+		const auth = await getVerifiedApiAuth(req);
+		const authErr = requireApiRole(auth, SANKSI_WRITE_ROLES, 'Akses Ditolak');
+		if (authErr) return authErr;
 
 		const { searchParams } = new URL(req.url);
 		const id = searchParams.get('id');

@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { createClient } from '@/utils/supabase/server';
 import { supabaseAdmin } from '@/utils/supabase/admin';
 import { EDIT_PRIVILEGED_ROLES, getERaporAuth, requireERaporWriteAccess } from '@/lib/eraporAuth';
+import { recordAuditLog } from '@/lib/auditLog';
 
 // POST - Promosi kelas siswa (massal atau per-siswa)
 export async function POST(req) {
@@ -16,7 +17,16 @@ export async function POST(req) {
 		const items = Array.isArray(body.items) ? body.items : Array.isArray(body.data) ? body.data : null;
 
 		if (!mode || !Array.isArray(items) || items.length === 0) {
-			return NextResponse.json({ error: 'mode dan items wajib diisi' }, { status: 400 });
+			await recordAuditLog({
+			actorId: auth.userId,
+			actorRole: auth.role,
+			actorName: auth.userName,
+			action: 'promosi_kelas',
+			entityType: 'siswa',
+			details: { mode, total_updated: totalUpdated, items_count: items.length },
+		});
+
+		return NextResponse.json({ error: 'mode dan items wajib diisi' }, { status: 400 });
 		}
 
 		let totalUpdated = 0;
@@ -58,8 +68,26 @@ export async function POST(req) {
 				totalUpdated++;
 			}
 		} else {
-			return NextResponse.json({ error: 'mode tidak valid. Gunakan massal atau individual' }, { status: 400 });
+			await recordAuditLog({
+			actorId: auth.userId,
+			actorRole: auth.role,
+			actorName: auth.userName,
+			action: 'promosi_kelas',
+			entityType: 'siswa',
+			details: { mode, total_updated: totalUpdated, items_count: items.length },
+		});
+
+		return NextResponse.json({ error: 'mode tidak valid. Gunakan massal atau individual' }, { status: 400 });
 		}
+
+		await recordAuditLog({
+			actorId: auth.userId,
+			actorRole: auth.role,
+			actorName: auth.userName,
+			action: 'promosi_kelas',
+			entityType: 'siswa',
+			details: { mode, total_updated: totalUpdated, items_count: items.length },
+		});
 
 		return NextResponse.json({
 			success: true,
@@ -68,6 +96,15 @@ export async function POST(req) {
 		});
 	} catch (error) {
 		console.error('POST promosi-kelas error:', error);
+		await recordAuditLog({
+			actorId: auth.userId,
+			actorRole: auth.role,
+			actorName: auth.userName,
+			action: 'promosi_kelas',
+			entityType: 'siswa',
+			details: { mode, total_updated: totalUpdated, items_count: items.length },
+		});
+
 		return NextResponse.json({ error: error.message || 'Gagal memproses promosi kelas' }, { status: 500 });
 	}
 }

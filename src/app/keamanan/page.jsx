@@ -10,21 +10,9 @@ import Link from 'next/link';
 export default function KeamananDashboard() {
 	const { handleLogout } = useLogout();
 
-	// Baca role & nama dari cookie/storage secara sinkron agar zero-flicker (langsung Putra/Putri tanpa sempat flash Umum)
-	const [userProfile, setUserProfile] = useState(() => {
-		if (typeof window !== 'undefined') {
-			const matchRole = document.cookie.match(/(?:^|;\s*)user_role=([^;]*)/);
-			const cookieRole = matchRole ? decodeURIComponent(matchRole[1]) : (localStorage.getItem('user_role') || '');
-			const matchName = document.cookie.match(/(?:^|;\s*)user_name=([^;]*)/);
-			const cookieName = matchName ? decodeURIComponent(matchName[1]) : (localStorage.getItem('user_name') || '');
-			if (cookieRole) {
-				return {
-					nama: cookieName || 'Petugas Keamanan',
-					role: cookieRole,
-				};
-			}
-		}
-		return { nama: 'Petugas Keamanan', role: '' };
+	const [userProfile, setUserProfile] = useState({
+		nama: 'Petugas Keamanan',
+		role: '',
 	});
 
 	const [tanggal, setTanggal] = useState(() => getTodayDateString());
@@ -34,15 +22,7 @@ export default function KeamananDashboard() {
 	const [loading, setLoading] = useState(true);
 
 	// Filter Gender (untuk Admin / Kepsek / Keamanan Umum)
-	const [selectedGenderFilter, setSelectedGenderFilter] = useState(() => {
-		if (typeof window !== 'undefined') {
-			const matchRole = document.cookie.match(/(?:^|;\s*)user_role=([^;]*)/);
-			const cookieRole = matchRole ? decodeURIComponent(matchRole[1]) : localStorage.getItem('user_role');
-			if (cookieRole === 'Keamanan Putra') return 'Laki-laki';
-			if (cookieRole === 'Keamanan Putri') return 'Perempuan';
-		}
-		return 'all';
-	});
+	const [selectedGenderFilter, setSelectedGenderFilter] = useState('all');
 
 	// Master Siswa & Kelas untuk Autocomplete
 	const [kelasList, setKelasList] = useState([]);
@@ -79,7 +59,20 @@ export default function KeamananDashboard() {
 	// Deteksi Mode Role
 	const isPutra = userProfile.role === 'Keamanan Putra';
 	const isPutri = userProfile.role === 'Keamanan Putri';
-	const isSupervisor = userProfile.role === 'Admin' || userProfile.role === 'Kepala Sekolah' || userProfile.role === 'Keamanan';
+	const isMonitoringOnly =
+		userProfile.role === 'Kesiswaan' ||
+		userProfile.role === 'Kepala Sekolah' ||
+		userProfile.role === 'Kurikulum';
+	const canWriteSurat =
+		userProfile.role === 'Admin' ||
+		userProfile.role === 'Keamanan' ||
+		userProfile.role === 'Keamanan Putra' ||
+		userProfile.role === 'Keamanan Putri';
+	const isSupervisor =
+		userProfile.role === 'Admin' ||
+		userProfile.role === 'Kepala Sekolah' ||
+		userProfile.role === 'Kesiswaan' ||
+		userProfile.role === 'Keamanan';
 
 	// Quick chips saran alasan khas Pesantren & Asrama Santri
 	const quickReasons = {
@@ -578,12 +571,27 @@ export default function KeamananDashboard() {
 					</div>
 
 					<div className='flex items-center gap-2.5'>
-						<button
-							onClick={() => handleOpenModal('terlambat')}
-							className='neo-btn-primary bg-[#00A693] text-white text-xs sm:text-sm py-2 px-3.5 flex items-center gap-1.5 shadow-[3px_3px_0px_0px_#0D0D0D]'>
-							<span>➕</span>
-							<span>Terbitkan Surat Baru</span>
-						</button>
+						{isMonitoringOnly ? (
+							<Link
+								href={userProfile.role === 'Kesiswaan' ? '/kesiswaan' : userProfile.role === 'Kepala Sekolah' ? '/kepsek' : '/kurikulum'}
+								className='neo-btn-outline bg-indigo-100 hover:bg-indigo-200 text-indigo-950 text-xs py-2 px-3 border-2 border-[#0D0D0D] rounded-xl font-black shadow-[2px_2px_0px_0px_#0D0D0D]'>
+								← Kembali ke Portal
+							</Link>
+						) : (
+							<button
+								onClick={() => handleOpenModal('terlambat')}
+								disabled={!canWriteSurat}
+								className='neo-btn-primary bg-[#00A693] text-white text-xs sm:text-sm py-2 px-3.5 flex items-center gap-1.5 shadow-[3px_3px_0px_0px_#0D0D0D] disabled:opacity-50'>
+								<span>➕</span>
+								<span>Terbitkan Surat Baru</span>
+							</button>
+						)}
+						<Link
+							href='/profil'
+							title='Profil Akun & Ubah Sandi'
+							className='neo-btn-outline bg-yellow-100 hover:bg-yellow-200 text-[#0D0D0D] text-xs py-2 px-3 border-2 border-[#0D0D0D] rounded-xl font-black shadow-[2px_2px_0px_0px_#0D0D0D]'>
+							👤 Profil
+						</Link>
 						<button
 							onClick={handleLogout}
 							title='Keluar Akun'
@@ -595,6 +603,21 @@ export default function KeamananDashboard() {
 			</div>
 
 			<div className='max-w-6xl mx-auto px-4 py-6 space-y-6'>
+				{/* --- BANNER MODE MONITORING --- */}
+				{isMonitoringOnly && (
+					<div className='p-4 bg-indigo-100 border-3 border-[#0D0D0D] rounded-2xl shadow-[4px_4px_0px_0px_#0D0D0D] flex items-center gap-3'>
+						<span className='text-2xl'>👁️</span>
+						<div>
+							<h4 className='font-black text-xs sm:text-sm text-indigo-950 uppercase'>
+								Mode Supervisi / Pantau ({userProfile.role})
+							</h4>
+							<p className='text-xs font-bold text-indigo-900'>
+								Anda meninjau catatan surat izin pos keamanan dalam mode hanya-baca. Penerbitan dan pembatalan surat hanya dilakukan oleh Petugas Keamanan atau Admin.
+							</p>
+						</div>
+					</div>
+				)}
+
 				{/* --- ALERT BANNER JIKA TABEL BELUM DIMIGRASI --- */}
 				{!tableReady && (
 					<div className='p-4 bg-amber-100 border-3 border-[#0D0D0D] rounded-2xl shadow-[4px_4px_0px_0px_#0D0D0D] flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3'>
@@ -603,7 +626,7 @@ export default function KeamananDashboard() {
 							<div>
 								<h4 className='font-black text-sm text-[#0D0D0D] uppercase'>Tabel Database Belum Siap</h4>
 								<p className='text-xs font-bold text-amber-900'>
-									Jalankan skrip migrasi <code className='bg-white px-1.5 py-0.5 rounded border border-black font-mono font-bold text-black'>migrations/update_role_keamanan_putra_putri_and_uks.sql</code> di SQL Editor Supabase agar data tersimpan permanen.
+									Jalankan skrip migrasi <code className='bg-white px-1.5 py-0.5 rounded border border-black font-mono font-bold text-black'>migrations/update_role_keamanan_putra_putri_and_uks.sql</code> pada database MySQL agar data tersimpan permanen.
 								</p>
 							</div>
 						</div>
@@ -675,6 +698,7 @@ export default function KeamananDashboard() {
 						</div>
 
 						{/* Quick Create Buttons */}
+						{!isMonitoringOnly && (
 						<div className='flex flex-wrap items-center gap-2'>
 							<button
 								onClick={() => handleOpenModal('terlambat')}
@@ -697,6 +721,7 @@ export default function KeamananDashboard() {
 								🏥 + Izin UKS
 							</button>
 						</div>
+						)}
 					</div>
 
 					{/* --- STAT CARDS --- */}
@@ -811,13 +836,17 @@ export default function KeamananDashboard() {
 						<p className='text-xs font-bold text-gray-500 max-w-md mx-auto'>
 							{searchQuery
 								? `Tidak ditemukan surat dengan kata kunci "${searchQuery}".`
-								: `Belum ada surat izin yang dicatat untuk tanggal ${tanggal}. Silakan klik tombol "➕ Terbitkan Surat Baru" jika ada siswa yang melapor.`}
+								: isMonitoringOnly
+									? `Belum ada surat izin yang dicatat untuk tanggal ${tanggal}.`
+									: `Belum ada surat izin yang dicatat untuk tanggal ${tanggal}. Silakan klik tombol "➕ Terbitkan Surat Baru" jika ada siswa yang melapor.`}
 						</p>
-						<button
-							onClick={() => handleOpenModal('terlambat')}
-							className='neo-btn-primary bg-[#00A693] text-white text-xs py-2 px-5 inline-flex items-center gap-2 mt-2'>
-							<span>➕</span> Terbitkan Surat Sekarang
-						</button>
+						{!isMonitoringOnly && (
+							<button
+								onClick={() => handleOpenModal('terlambat')}
+								className='neo-btn-primary bg-[#00A693] text-white text-xs py-2 px-5 inline-flex items-center gap-2 mt-2'>
+								<span>➕</span> Terbitkan Surat Sekarang
+							</button>
+						)}
 					</div>
 				) : (
 					<div className='space-y-3.5'>
@@ -938,6 +967,7 @@ export default function KeamananDashboard() {
 									</div>
 
 									{/* Action Buttons */}
+									{!isMonitoringOnly && (
 									<div className='flex flex-wrap items-center md:flex-col justify-end gap-2 shrink-0'>
 										{isKeluarAktif && (
 											<button
@@ -963,6 +993,7 @@ export default function KeamananDashboard() {
 											</button>
 										)}
 									</div>
+									)}
 								</div>
 							);
 						})}

@@ -30,6 +30,10 @@ export async function GET(req) {
 		const role = auth?.role || req.headers.get('x-user-role');
 		const userId = auth?.userId || req.headers.get('x-user-id');
 
+		if (role === 'Keamanan' || role === 'Keamanan Putra' || role === 'Keamanan Putri') {
+			return NextResponse.json({ error: 'Akses Ditolak: Petugas Keamanan tidak berwenang mengakses catatan poin.' }, { status: 403 });
+		}
+
 		const { searchParams } = new URL(req.url);
 		const kelas = searchParams.get('kelas');
 		const siswa_id = searchParams.get('siswa_id');
@@ -123,8 +127,9 @@ export async function POST(req) {
 		if (!role || !userId) {
 			return NextResponse.json({ error: 'Unauthorized: Sesi login tidak valid.' }, { status: 401 });
 		}
-		if (role === 'Kepala Sekolah' || role === 'Bendahara') {
-			return NextResponse.json({ error: 'Akses Ditolak: Anda hanya memiliki hak akses pantau (read-only).' }, { status: 403 });
+		const POIN_WRITE_ROLES = new Set(['Admin', 'Kesiswaan', 'Kurikulum', 'Superadmin', 'Guru', 'Wali Kelas']);
+		if (!POIN_WRITE_ROLES.has(role)) {
+			return NextResponse.json({ error: 'Akses Ditolak: Peran Anda tidak berwenang menambah catatan poin.' }, { status: 403 });
 		}
 
 		const body = await req.json();
@@ -183,8 +188,9 @@ export async function PUT(req) {
 		if (!role || !userId) {
 			return NextResponse.json({ error: 'Unauthorized: Sesi login tidak valid.' }, { status: 401 });
 		}
-		if (role === 'Kepala Sekolah' || role === 'Bendahara') {
-			return NextResponse.json({ error: 'Akses Ditolak: Anda hanya memiliki hak akses pantau (read-only).' }, { status: 403 });
+		const POIN_WRITE_ROLES = new Set(['Admin', 'Kesiswaan', 'Kurikulum', 'Superadmin', 'Guru', 'Wali Kelas']);
+		if (!POIN_WRITE_ROLES.has(role)) {
+			return NextResponse.json({ error: 'Akses Ditolak: Peran Anda tidak berwenang mengubah catatan poin.' }, { status: 403 });
 		}
 
 		const body = await req.json();
@@ -196,7 +202,7 @@ export async function PUT(req) {
 
 		if (fetchError || !row) return NextResponse.json({ error: 'Data poin tidak ditemukan' }, { status: 404 });
 
-		if (role === 'Guru') {
+		if (role !== 'Admin' && role !== 'Kesiswaan') {
 			const isPembuat = String(row.guru_id) === String(userId);
 			let isWaliKelas = false;
 
@@ -247,8 +253,9 @@ export async function DELETE(req) {
 		if (!role || !userId) {
 			return NextResponse.json({ error: 'Unauthorized: Sesi login tidak valid.' }, { status: 401 });
 		}
-		if (role === 'Kepala Sekolah' || role === 'Bendahara') {
-			return NextResponse.json({ error: 'Akses Ditolak: Anda hanya memiliki hak akses pantau (read-only).' }, { status: 403 });
+		const POIN_WRITE_ROLES = new Set(['Admin', 'Kesiswaan', 'Kurikulum', 'Superadmin', 'Guru', 'Wali Kelas']);
+		if (!POIN_WRITE_ROLES.has(role)) {
+			return NextResponse.json({ error: 'Akses Ditolak: Peran Anda tidak berwenang menghapus catatan poin.' }, { status: 403 });
 		}
 
 		const { searchParams } = new URL(req.url);
@@ -260,7 +267,7 @@ export async function DELETE(req) {
 
 		if (fetchError || !row) return NextResponse.json({ error: 'Data poin tidak ditemukan' }, { status: 404 });
 
-		if (role === 'Guru') {
+		if (role !== 'Admin' && role !== 'Kesiswaan') {
 			const isPembuat = String(row.guru_id) === String(userId);
 			let isWaliKelas = false;
 

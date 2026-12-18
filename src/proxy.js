@@ -268,6 +268,26 @@ export async function proxy(request) {
 			finalResponse = NextResponse.redirect(new URL('/', request.url));
 		}
 	}
+	// Area admin operasional sensitif: khusus Admin (tidak untuk Kepala Sekolah)
+	else if (
+		(pathname.startsWith('/admin/pemeliharaan') ||
+			pathname.startsWith('/admin/backup') ||
+			pathname.startsWith('/admin/pengumuman') ||
+			pathname.startsWith('/admin/lokasi-sekolah') ||
+			pathname.startsWith('/admin/promosi-kelas') ||
+			pathname.startsWith('/admin/tutorial')) &&
+		payload?.role !== 'Admin' &&
+		payload?.role !== 'Superadmin'
+	) {
+		if (!payload) {
+			finalResponse = NextResponse.redirect(new URL('/login', request.url));
+		} else if (payload.role === 'Kepala Sekolah') {
+			finalResponse = NextResponse.redirect(new URL('/kepsek', request.url));
+			attachUserCookies(finalResponse, payload);
+		} else {
+			finalResponse = NextResponse.redirect(new URL('/', request.url));
+		}
+	}
 	// Area admin: hanya bisa diakses oleh role Admin dan Kepala Sekolah (monitoring master data)
 	else if (pathname.startsWith('/admin') && payload?.role !== 'Admin' && payload?.role !== 'Kepala Sekolah') {
 		if (!payload) {

@@ -2,7 +2,6 @@
 
 import { useEffect, useState } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
-import { createClient } from '@/utils/supabase/client';
 
 export default function KbmBlocker() {
 	const pathname = usePathname();
@@ -16,26 +15,16 @@ export default function KbmBlocker() {
 		const checkAccess = async () => {
 			setLoading(true);
 			try {
-				const supabase = createClient();
-				const { data: { user } } = await supabase.auth.getUser();
-				if (!user) {
+				const resAuth = await fetch('/api/auth/me', { cache: 'no-store' });
+				if (!resAuth.ok) {
 					if (isMounted) {
 						setIsBlocked(false);
 						setLoading(false);
 					}
 					return;
 				}
-
-				const { data: profile } = await supabase.from('users').select('role').eq('id_user', user.id).single();
-				if (!profile) {
-					if (isMounted) {
-						setIsBlocked(false);
-						setLoading(false);
-					}
-					return;
-				}
-
-				const role = profile.role || '';
+				const authData = await resAuth.json();
+				const role = authData?.user?.role || '';
 				// Hanya blokir untuk Guru (atau Wali Kelas jika nanti disamakan)
 				if (role !== 'Guru' && role !== 'Wali Kelas') {
 					if (isMounted) {

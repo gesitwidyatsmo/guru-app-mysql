@@ -3,6 +3,7 @@ import { createClient } from '@/utils/supabase/server';
 import { supabaseAdmin } from '@/utils/supabase/admin';
 import { clearSchoolBrandingCache } from '@/lib/schoolBranding';
 import { getERaporAuth } from '@/lib/eraporAuth';
+import { recordAuditLog } from '@/lib/auditLog';
 
 export const dynamic = 'force-dynamic';
 
@@ -294,7 +295,7 @@ export async function PUT(req) {
 			if (error.code === '42P01' || error.message?.includes('does not exist')) {
 				return NextResponse.json(
 					{
-						error: 'Tabel "app_settings" belum dibuat di Supabase. Silakan jalankan file migrasi migrations/add_app_settings_geofence.sql terlebih dahulu di SQL Editor Supabase.',
+						error: 'Tabel "app_settings" belum dibuat di database. Silakan jalankan migrasi add_app_settings_geofence.sql terlebih dahulu.',
 						missingTable: true,
 					},
 					{ status: 500 }
@@ -310,6 +311,17 @@ export async function PUT(req) {
 			if (value && typeof value === 'object' && value.alamat !== undefined) {
 				await syncProfilAlamatToRaporSettings(client, value.alamat);
 			}
+		}
+
+		if (['bisaroh_settings', 'bisaroh_submissions', 'geofence', 'maintenance_mode', 'profil_sekolah'].includes(key)) {
+			await recordAuditLog({
+				actorId: auth.userId,
+				actorRole: role,
+				actorName: auth.userName,
+				action: 'update_setting',
+				entityType: 'app_settings',
+				entityId: key,
+			});
 		}
 
 		return NextResponse.json({ success: true, setting: data }, { status: 200 });

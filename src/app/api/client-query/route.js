@@ -85,6 +85,16 @@ export async function POST(req) {
 
 		const isGuruLike = user.role === 'Guru' || user.role === 'Wali Kelas';
 
+		// Role selain privileged read & Guru/Wali Kelas (mis. Keamanan) hanya boleh membaca profil dirinya sendiri di tabel users
+		if (!CLIENT_QUERY_PRIVILEGED_READ.has(user.role) && !isGuruLike) {
+			if (!(action === 'select' && table === 'users')) {
+				return NextResponse.json(
+					{ error: { message: 'Akses Ditolak: Peran Anda tidak diizinkan mengakses endpoint query langsung.' } },
+					{ status: 403 }
+				);
+			}
+		}
+
 		// Non-admin/kurikulum tidak boleh memutasi tabel selain 'catatan' pribadi dan 'jadwal' milik sendiri
 		if (action !== 'select' && !CLIENT_QUERY_PRIVILEGED_WRITE.has(user.role)) {
 			const canGuruMutate = table === 'catatan' || (table === 'jadwal' && isGuruLike);
@@ -163,7 +173,9 @@ export async function POST(req) {
 		}
 
 		let allowedTeacherClasses = null;
-		if (action === 'select' && !CLIENT_QUERY_PRIVILEGED_READ.has(user.role) && isGuruLike) {
+		if (action === 'select' && !CLIENT_QUERY_PRIVILEGED_READ.has(user.role) && !isGuruLike && table === 'users') {
+			query = query.eq('id_user', user.id_user);
+		} else if (action === 'select' && !CLIENT_QUERY_PRIVILEGED_READ.has(user.role) && isGuruLike) {
 			if (table === 'users') {
 				query = query.eq('id_user', user.id_user);
 			} else if (table === 'guru_kbm') {

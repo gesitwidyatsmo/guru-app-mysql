@@ -1,10 +1,18 @@
 import { NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/utils/supabase/admin';
+import { getVerifiedApiAuth, requireApiRole } from '@/lib/apiAuth';
 
 export const dynamic = 'force-dynamic';
 
+const PEMANGGILAN_READ_ROLES = new Set(['Admin', 'Kesiswaan', 'Kepala Sekolah', 'Kurikulum', 'Superadmin']);
+const PEMANGGILAN_WRITE_ROLES = new Set(['Admin', 'Kesiswaan', 'Superadmin']);
+
 export async function GET(req) {
 	try {
+		const auth = await getVerifiedApiAuth(req);
+		const authErr = requireApiRole(auth, PEMANGGILAN_READ_ROLES, 'Akses Ditolak: Hanya Tim Kesiswaan dan Pimpinan yang dapat mengakses pemanggilan orang tua.');
+		if (authErr) return authErr;
+
 		const { searchParams } = new URL(req.url);
 		const filterStatus = searchParams.get('status');
 		const search = searchParams.get('search');
@@ -100,6 +108,10 @@ export async function GET(req) {
 
 export async function POST(req) {
 	try {
+		const auth = await getVerifiedApiAuth(req);
+		const authErr = requireApiRole(auth, PEMANGGILAN_WRITE_ROLES, 'Akses Ditolak: Hanya Tim Kesiswaan atau Admin yang dapat menerbitkan surat pemanggilan orang tua.');
+		if (authErr) return authErr;
+
 		const body = await req.json();
 		const {
 			penanganan_id,
@@ -182,6 +194,10 @@ export async function POST(req) {
 
 export async function PUT(req) {
 	try {
+		const auth = await getVerifiedApiAuth(req);
+		const authErr = requireApiRole(auth, PEMANGGILAN_WRITE_ROLES, 'Akses Ditolak: Hanya Tim Kesiswaan atau Admin yang dapat mengubah data pemanggilan orang tua.');
+		if (authErr) return authErr;
+
 		const body = await req.json();
 		const { id, ...updates } = body;
 
@@ -216,6 +232,10 @@ export async function PUT(req) {
 
 export async function DELETE(req) {
 	try {
+		const auth = await getVerifiedApiAuth(req);
+		const authErr = requireApiRole(auth, PEMANGGILAN_WRITE_ROLES, 'Akses Ditolak: Hanya Tim Kesiswaan atau Admin yang dapat menghapus data pemanggilan orang tua.');
+		if (authErr) return authErr;
+
 		const { searchParams } = new URL(req.url);
 		const id = searchParams.get('id');
 

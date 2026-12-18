@@ -481,4 +481,14 @@ export const TABLE_SCHEMA = {
 		dateTimeCols: ['created_at', 'updated_at'],
 		relations: {},
 	},
+	audit_logs: {
+		primaryKey: 'id',
+		autoIncrement: true,
+		booleans: [],
+		jsonCols: ['details'],
+		numberCols: ['id'],
+		dateCols: [],
+		dateTimeCols: ['created_at'],
+		relations: {},
+	},
 };

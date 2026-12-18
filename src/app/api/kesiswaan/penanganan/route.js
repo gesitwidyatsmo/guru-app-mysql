@@ -1,12 +1,30 @@
 import { NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/utils/supabase/admin';
 import { getTodayDateString } from '@/lib/dateUtils';
-import { resolveWaliKelasName } from '@/lib/eraporAuth';
+import { getWaliClassesForUser, resolveWaliKelasName, verifyWaliKelasByNameAccess } from '@/lib/eraporAuth';
+import { getVerifiedApiAuth, requireApiRole } from '@/lib/apiAuth';
 
 export const dynamic = 'force-dynamic';
 
+const PENANGANAN_READ_ROLES = new Set(['Admin', 'Kesiswaan', 'Kepala Sekolah', 'Kurikulum', 'Superadmin', 'Guru', 'Wali Kelas']);
+const PENANGANAN_WRITE_ROLES = new Set(['Admin', 'Kesiswaan', 'Superadmin', 'Guru', 'Wali Kelas']);
+
 export async function GET(req) {
 	try {
+		const auth = await getVerifiedApiAuth(req);
+		const authErr = requireApiRole(auth, PENANGANAN_READ_ROLES, 'Akses Ditolak: Anda tidak memiliki izin melihat data penanganan santri.');
+		if (authErr) return authErr;
+
+		const isGuruLike = auth.role === 'Guru' || auth.role === 'Wali Kelas';
+		let allowedWaliClassNames = null;
+		if (isGuruLike) {
+			const waliClasses = await getWaliClassesForUser(supabaseAdmin, {
+				userId: auth.userId,
+				userName: auth.userName,
+			});
+			allowedWaliClassNames = new Set((waliClasses || []).map((k) => k.nama_kelas).filter(Boolean));
+		}
+
 		const { searchParams } = new URL(req.url);
 		const filterKelas = searchParams.get('kelas');
 		const filterStatus = searchParams.get('status');
@@ -41,7 +59,9 @@ export async function GET(req) {
 			console.error('Error fetching allSiswa:', errSiswa);
 		}
 
-		const allSiswa = allSiswaRaw || [];
+		const allSiswa = (allSiswaRaw || []).filter((s) =>
+			allowedWaliClassNames === null ? true : allowedWaliClassNames.has(s.kelas)
+		);
 
 		// 3. Ambil data penanganan santri
 		let query = supabaseAdmin
@@ -83,7 +103,9 @@ export async function GET(req) {
 			isTableReady = false;
 			penangananList = [];
 		} else {
-			penangananList = penangananListRaw || [];
+			penangananList = (penangananListRaw || []).filter((item) =>
+				allowedWaliClassNames === null ? true : allowedWaliClassNames.has(item.kelas)
+			);
 		}
 
 		// Filter pencarian nama / kelas jika ada
@@ -126,6 +148,10 @@ export async function GET(req) {
 
 export async function POST(req) {
 	try {
+		const auth = await getVerifiedApiAuth(req);
+		const authErr = requireApiRole(auth, PENANGANAN_WRITE_ROLES, 'Akses Ditolak: Hanya Tim Kesiswaan, Admin, atau Wali Kelas terkait yang dapat mencatat penanganan santri.');
+		if (authErr) return authErr;
+
 		const body = await req.json();
 		const {
 			siswa_id,
@@ -156,6 +182,19 @@ export async function POST(req) {
 				{ error: 'Bentuk Penanganan dan Hasil/Catatan wajib diisi' },
 				{ status: 400 }
 			);
+		}
+
+		if (auth.role === 'Guru' || auth.role === 'Wali Kelas') {
+			const isWali = await verifyWaliKelasByNameAccess(supabaseAdmin, {
+				userId: auth.userId,
+				role: auth.role,
+				userName: auth.userName,
+				kelasNama: kelas,
+				forWrite: true,
+			});
+			if (!isWali) {
+				return NextResponse.json({ error: 'Akses Ditolak: Anda bukan wali kelas dari rombel santri ini.' }, { status: 403 });
+			}
 		}
 
 		const newRecord = {
@@ -201,11 +240,36 @@ export async function POST(req) {
 
 export async function PUT(req) {
 	try {
+		const auth = await getVerifiedApiAuth(req);
+		const authErr = requireApiRole(auth, PENANGANAN_WRITE_ROLES, 'Akses Ditolak: Hanya Tim Kesiswaan, Admin, atau Wali Kelas terkait yang dapat memperbarui penanganan santri.');
+		if (authErr) return authErr;
+
 		const body = await req.json();
 		const { id, ...updates } = body;
 
 		if (!id) {
 			return NextResponse.json({ error: 'ID penanganan santri diperlukan' }, { status: 400 });
+		}
+
+		if (auth.role === 'Guru' || auth.role === 'Wali Kelas') {
+			const { data: existingRow } = await supabaseAdmin
+				.from('kesiswaan_penanganan_santri')
+				.select('kelas')
+				.eq('id', id)
+				.maybeSingle();
+			if (!existingRow) {
+				return NextResponse.json({ error: 'Data penanganan santri tidak ditemukan' }, { status: 404 });
+			}
+			const isWali = await verifyWaliKelasByNameAccess(supabaseAdmin, {
+				userId: auth.userId,
+				role: auth.role,
+				userName: auth.userName,
+				kelasNama: existingRow.kelas,
+				forWrite: true,
+			});
+			if (!isWali) {
+				return NextResponse.json({ error: 'Akses Ditolak: Kasus ini bukan berada di kelas binaan Anda.' }, { status: 403 });
+			}
 		}
 
 		updates.updated_at = new Date().toISOString();
@@ -235,11 +299,36 @@ export async function PUT(req) {
 
 export async function DELETE(req) {
 	try {
+		const auth = await getVerifiedApiAuth(req);
+		const authErr = requireApiRole(auth, PENANGANAN_WRITE_ROLES, 'Akses Ditolak: Hanya Tim Kesiswaan, Admin, atau Wali Kelas terkait yang dapat menghapus penanganan santri.');
+		if (authErr) return authErr;
+
 		const { searchParams } = new URL(req.url);
 		const id = searchParams.get('id');
 
 		if (!id) {
 			return NextResponse.json({ error: 'ID penanganan santri diperlukan' }, { status: 400 });
+		}
+
+		if (auth.role === 'Guru' || auth.role === 'Wali Kelas') {
+			const { data: existingRow } = await supabaseAdmin
+				.from('kesiswaan_penanganan_santri')
+				.select('kelas')
+				.eq('id', id)
+				.maybeSingle();
+			if (!existingRow) {
+				return NextResponse.json({ error: 'Data penanganan santri tidak ditemukan' }, { status: 404 });
+			}
+			const isWali = await verifyWaliKelasByNameAccess(supabaseAdmin, {
+				userId: auth.userId,
+				role: auth.role,
+				userName: auth.userName,
+				kelasNama: existingRow.kelas,
+				forWrite: true,
+			});
+			if (!isWali) {
+				return NextResponse.json({ error: 'Akses Ditolak: Kasus ini bukan berada di kelas binaan Anda.' }, { status: 403 });
+			}
 		}
 
 		const { error } = await supabaseAdmin

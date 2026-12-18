@@ -3,39 +3,18 @@ import { createClient } from '@/utils/supabase/server';
 import { supabaseAdmin } from '@/utils/supabase/admin';
 import { normalizeJamKe, checkJamOverlap, normStatus } from '@/lib/absensiUtils';
 import { calculateDurationMinutes, getExpectedScheduleTimes } from '@/lib/kbmRealtimeUtils';
+import { getVerifiedApiAuth } from '@/lib/apiAuth';
+import { recordAuditLog } from '@/lib/auditLog';
 
-async function checkAdminAuth(req, supabase) {
-	let role = req.headers.get('x-user-role');
-	let userId = req.headers.get('x-user-id');
+const ADMIN_ABSENSI_RESOLVE_ROLES = new Set(['Admin', 'Kurikulum', 'Superadmin']);
 
-	// Fallback 1: Cek cookie user_role & user_id dari request
-	if (!role || !userId) {
-		role = req.cookies.get('user_role')?.value;
-		userId = req.cookies.get('user_id')?.value;
-	}
-
-	if (role) role = decodeURIComponent(role).trim();
-
-	// Fallback 2: Cek sesi Supabase Auth & ambil data profile via supabaseAdmin
-	if (!role || !userId) {
-		const {
-			data: { user },
-		} = await supabase.auth.getUser();
-		if (user) {
-			const { data: profile } = await supabaseAdmin
-				.from('users')
-				.select('id_user, role')
-				.eq('id_user', user.id)
-				.single();
-			if (profile) {
-				role = profile.role;
-				userId = profile.id_user;
-			}
-		}
-	}
-
-	const isAuthorized = role === 'Admin' || role === 'Kurikulum' || role === 'Kepala Sekolah';
-	return { isAuthorized, role, userId };
+async function checkAdminAuth(req) {
+	const auth = await getVerifiedApiAuth(req);
+	const role = auth?.role || null;
+	const userId = auth?.userId || null;
+	const userName = auth?.userName || '';
+	const isAuthorized = Boolean(userId && role && ADMIN_ABSENSI_RESOLVE_ROLES.has(role));
+	return { isAuthorized, role, userId, userName };
 }
 
 // ---------------------------------------------------------------------------
@@ -43,11 +22,10 @@ async function checkAdminAuth(req, supabase) {
 // ---------------------------------------------------------------------------
 export async function POST(req) {
 	try {
-		const supabase = await createClient();
-		const { isAuthorized, role, userId } = await checkAdminAuth(req, supabase);
+		const { isAuthorized, role, userId, userName } = await checkAdminAuth(req);
 
 		if (!isAuthorized) {
-			return NextResponse.json({ error: 'Akses Ditolak: Khusus Admin.' }, { status: 403 });
+			return NextResponse.json({ error: 'Akses Ditolak: Khusus Admin atau Kurikulum.' }, { status: 403 });
 		}
 
 		const body = await req.json();

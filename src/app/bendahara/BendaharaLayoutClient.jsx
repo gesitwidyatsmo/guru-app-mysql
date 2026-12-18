@@ -236,7 +236,13 @@ export default function BendaharaLayoutClient({ children, initialName = 'Bendaha
 				</nav>
 
 				{/* Sidebar Footer & Logout */}
-				<div className='p-4 border-t-2 border-black bg-gray-50'>
+				<div className='p-4 border-t-2 border-black bg-gray-50 space-y-2'>
+					<Link
+						href='/profil'
+						onClick={() => setIsMobileOpen(false)}
+						className='w-full flex items-center justify-center gap-2 px-3 py-2 border-2 border-black rounded-xl text-xs font-black uppercase bg-white hover:bg-teal-100 text-black shadow-[2px_2px_0px_0px_#0D0D0D] transition-all'>
+						<span>👤 Profil &amp; Sandi</span>
+					</Link>
 					<button
 						onClick={handleLogout}
 						className='w-full flex items-center justify-center gap-2 px-3 py-2.5 border-2 border-black rounded-xl text-xs font-black uppercase bg-rose-200 hover:bg-rose-300 text-rose-950 shadow-[2px_2px_0px_0px_#0D0D0D] active:translate-x-0.5 active:translate-y-0.5 active:shadow-none transition-all'>
