@@ -23,6 +23,34 @@
 	--radius-full: 999px;
 }
 
+/* Scoped Calm Palette: Opsi B (Nordic Paper & Dusty Pastel) */
+.theme-calm-nordic {
+	--background: #F6F4EF;
+	--foreground: #18181B;
+	--neo-cream: #F6F4EF;
+	--neo-white: #FFFFFF;
+	--neo-black: #18181B;
+	--neo-orange: #E07A5F;
+	--neo-yellow: #F2CC8F;
+	--neo-teal: #52B788;
+	--neo-blue: #6C91BF;
+	--neo-peach: #EDEAE2;
+
+	--shadow-xs: 2px 2px 0px 0px #18181B;
+	--shadow-sm: 3px 3px 0px 0px #18181B;
+	--shadow-md: 4px 4px 0px 0px #18181B;
+	--shadow-lg: 6px 6px 0px 0px #18181B;
+	color: #18181B;
+}
+
+.theme-calm-nordic .neo-card-orange,
+.theme-calm-nordic .neo-card-teal,
+.theme-calm-nordic .neo-card-blue,
+.theme-calm-nordic .neo-card-yellow,
+.theme-calm-nordic .neo-card-peach {
+	color: #18181B;
+}
+
 @theme inline {
 	--color-background: var(--background);
 	--color-foreground: var(--foreground);

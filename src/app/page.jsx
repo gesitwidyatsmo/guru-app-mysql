@@ -16,7 +16,7 @@ import DashboardCharts from './components/dashboard/DashboardCharts';
 import AcademicPeriodChip, { ArchiveBanner } from './components/AcademicPeriodChip';
 import { useAcademic } from '@/context/AcademicContext';
 import { getTodayDateString } from '@/lib/dateUtils';
-import { AlertTriangle, ArrowRight, CheckCircle2, LogOut, Search, Settings, Star } from 'lucide-react';
+import { AlertTriangle, ArrowRight, Award, CheckCircle2, ClipboardCheck, LogOut, Search, Settings, Star, Users } from 'lucide-react';
 
 export default function Home() {
 	const { buildPeriodeQuery, isLoading: isAcademicLoading } = useAcademic();
@@ -584,36 +584,36 @@ export default function Home() {
 	}
 
 	return (
-		<main className='min-h-screen bg-[var(--background)]'>
+		<main className='min-h-screen bg-[var(--background)] theme-calm-nordic'>
 			<ArchiveBanner />
 			<div className='max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-5 sm:py-8'>
 				{/* Header */}
 				<div className='mb-6 sm:mb-8 flex flex-col md:flex-row items-stretch md:items-center justify-between gap-4'>
 					<div className='min-w-0'>
-						<p className='text-sm sm:text-base font-extrabold text-[#0D0D0D]/75 tracking-tight'>
+						<p className='text-sm sm:text-base font-extrabold text-[#18181B]/75 tracking-tight'>
 							Selamat Datang,
 						</p>
 						<div className='flex flex-wrap items-center gap-2 mt-1.5 mb-3'>
 							{userName ? (
-								<h1 className='bg-[#F5C518] border-2 border-[#0D0D0D] px-3 py-1 rounded-xl shadow-[3px_3px_0px_0px_#0D0D0D] text-lg sm:text-2xl md:text-3xl font-black text-[#0D0D0D] leading-snug'>
+								<h1 className='bg-[#F2CC8F] border-2 border-[#18181B] px-3 py-1 rounded-xl shadow-[3px_3px_0px_0px_#18181B] text-lg sm:text-2xl md:text-3xl font-black text-[#18181B] leading-snug'>
 									{userName}
 								</h1>
 							) : (
-								<h1 className='text-2xl sm:text-3xl font-black text-[#0D0D0D]'>Dasbor Guru</h1>
+								<h1 className='text-2xl sm:text-3xl font-black text-[#18181B]'>Dasbor Guru</h1>
 							)}
 							{userRole === 'Kepala Sekolah' && (
-								<span className='text-xs font-black uppercase px-2.5 py-1 bg-[#2F80ED] text-white border-2 border-[#0D0D0D] rounded-lg shadow-[2px_2px_0px_0px_#0D0D0D]'>
+								<span className='text-xs font-black uppercase px-2.5 py-1 bg-[#6C91BF] text-[#18181B] border-2 border-[#18181B] rounded-lg shadow-[2px_2px_0px_0px_#18181B]'>
 									Kepala Sekolah
 								</span>
 							)}
 							{userRole === 'Admin' && (
-								<span className='text-xs font-black uppercase px-2.5 py-1 bg-[#E8451A] text-white border-2 border-[#0D0D0D] rounded-lg shadow-[2px_2px_0px_0px_#0D0D0D]'>
+								<span className='text-xs font-black uppercase px-2.5 py-1 bg-[#E07A5F] text-[#18181B] border-2 border-[#18181B] rounded-lg shadow-[2px_2px_0px_0px_#18181B]'>
 									Admin
 								</span>
 							)}
 						</div>
 						<div className='flex flex-wrap items-center gap-2'>
-							<p className='text-[#0D0D0D] font-bold border-2 border-[#0D0D0D] bg-white inline-flex items-center px-3 min-h-[34px] sm:min-h-[38px] rounded-lg shadow-[2px_2px_0px_0px_#0D0D0D] text-xs sm:text-sm'>
+							<p className='text-[#18181B] font-bold border-2 border-[#18181B] bg-white inline-flex items-center px-3 min-h-[34px] sm:min-h-[38px] rounded-lg shadow-[2px_2px_0px_0px_#18181B] text-xs sm:text-sm'>
 								{new Date().toLocaleDateString('id-ID', {
 									weekday: 'long',
 									year: 'numeric',
@@ -637,7 +637,7 @@ export default function Home() {
 						</div>
 
 						<div className='relative flex-1 md:flex-none md:w-64 min-w-0'>
-							<div className='absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-[#0D0D0D]/70'>
+							<div className='absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-[#18181B]/70'>
 								<Search className='w-4 h-4' strokeWidth={2.5} />
 							</div>
 							<input
@@ -651,19 +651,19 @@ export default function Home() {
 
 							{/* Search Results Dropdown */}
 							{isSearchOpen && searchQuery.trim() !== '' && (
-								<div className='absolute top-full left-0 md:left-auto md:right-0 mt-2 w-full md:w-80 bg-white border-2 border-[#0D0D0D] rounded-2xl shadow-[5px_5px_0px_0px_#0D0D0D] overflow-hidden z-50 max-h-[60vh] overflow-y-auto'>
+								<div className='absolute top-full left-0 md:left-auto md:right-0 mt-2 w-full md:w-80 bg-white border-2 border-[#18181B] rounded-2xl shadow-[5px_5px_0px_0px_#18181B] overflow-hidden z-50 max-h-[60vh] overflow-y-auto'>
 									{searchResults.menus.length > 0 && (
 										<div>
-											<div className='text-xs font-extrabold text-[#0D0D0D] uppercase tracking-wider px-3 py-2 border-b-2 border-[#0D0D0D] bg-[#F5C518]'>Menu &amp; Aksi</div>
+											<div className='text-xs font-extrabold text-[#18181B] uppercase tracking-wider px-3 py-2 border-b-2 border-[#18181B] bg-[#F2CC8F]'>Menu &amp; Aksi</div>
 											{searchResults.menus.map((menu, i) => (
 												<Link
 													key={`menu-${i}`}
 													href={menu.route}
-													className='flex items-center gap-3 px-3 py-3 hover:bg-[#FFF5F0] border-b-2 border-[#0D0D0D] last:border-b-0 transition-colors'
+													className='flex items-center gap-3 px-3 py-3 hover:bg-[#F6F4EF] border-b-2 border-[#18181B] last:border-b-0 transition-colors'
 													onClick={() => setIsSearchOpen(false)}>
-													<div className='w-8 h-8 rounded-lg flex items-center justify-center bg-[#0D0D0D] text-white shrink-0'>{menu.icon}</div>
+													<div className='w-8 h-8 rounded-lg flex items-center justify-center bg-[#18181B] text-white shrink-0'>{menu.icon}</div>
 													<div className='min-w-0'>
-														<div className='text-sm font-bold text-[#0D0D0D] truncate'>{menu.label}</div>
+														<div className='text-sm font-bold text-[#18181B] truncate'>{menu.label}</div>
 														{menu.description && <div className='text-xs text-gray-600 font-medium truncate'>{menu.description}</div>}
 													</div>
 												</Link>
@@ -673,27 +673,27 @@ export default function Home() {
 
 									{searchResults.siswa.length > 0 && (
 										<div>
-											<div className='text-xs font-extrabold text-[#0D0D0D] uppercase tracking-wider px-3 py-2 border-y-2 border-[#0D0D0D] bg-[#F5C518]'>Siswa Aktif</div>
+											<div className='text-xs font-extrabold text-[#18181B] uppercase tracking-wider px-3 py-2 border-y-2 border-[#18181B] bg-[#F2CC8F]'>Siswa Aktif</div>
 											{searchResults.siswa.map((siswa) => (
 												<Link
 													key={siswa.id}
 													href={`/siswa/${siswa.id}`}
-													className='flex items-center justify-between gap-2 px-3 py-3 hover:bg-[#FFF5F0] border-b-2 border-[#0D0D0D] last:border-b-0 transition-colors'
+													className='flex items-center justify-between gap-2 px-3 py-3 hover:bg-[#F6F4EF] border-b-2 border-[#18181B] last:border-b-0 transition-colors'
 													onClick={() => setIsSearchOpen(false)}>
 													<div className='min-w-0'>
-														<div className='text-sm font-bold text-[#0D0D0D] truncate'>{siswa.nama_lengkap}</div>
+														<div className='text-sm font-bold text-[#18181B] truncate'>{siswa.nama_lengkap}</div>
 														<div className='text-xs text-gray-600 font-medium truncate'>
 															{siswa.nis} • {siswa.kelas}
 														</div>
 													</div>
-													<div className='text-xs font-bold px-2.5 py-1 rounded-lg bg-[#0D0D0D] text-white shrink-0'>Lihat</div>
+													<div className='text-xs font-bold px-2.5 py-1 rounded-lg bg-[#18181B] text-white shrink-0'>Lihat</div>
 												</Link>
 											))}
 										</div>
 									)}
 
 									{searchResults.menus.length === 0 && searchResults.siswa.length === 0 && (
-										<div className='p-4 text-center text-sm font-bold text-[#0D0D0D] bg-[#FFF5F0]'>Tidak ada hasil ditemukan untuk &ldquo;{searchQuery}&rdquo;</div>
+										<div className='p-4 text-center text-sm font-bold text-[#18181B] bg-[#F6F4EF]'>Tidak ada hasil ditemukan untuk &ldquo;{searchQuery}&rdquo;</div>
 									)}
 								</div>
 							)}
@@ -705,7 +705,7 @@ export default function Home() {
 							<Link
 								href={userRole === 'Kepala Sekolah' ? '/kepsek' : userRole === 'Bendahara' ? '/bendahara' : '/admin'}
 								title={userRole === 'Kepala Sekolah' ? 'Portal Monitoring Kepala Sekolah' : userRole === 'Bendahara' ? 'Portal Keuangan & Bisaroh' : 'Portal Admin'}
-								className={`w-11 h-11 shrink-0 rounded-xl border-2 border-[#0D0D0D] shadow-[3px_3px_0px_0px_#0D0D0D] hover:-translate-x-[1px] hover:-translate-y-[1px] hover:shadow-[4px_4px_0px_0px_#0D0D0D] active:translate-x-[1px] active:translate-y-[1px] active:shadow-none flex items-center justify-center transition-all ${userRole === 'Kepala Sekolah' ? 'bg-[#2F80ED] text-white' : userRole === 'Bendahara' ? 'bg-[#00A693] text-white' : 'bg-[#F5C518] text-[#0D0D0D]'}`}>
+								className={`w-11 h-11 shrink-0 rounded-xl border-2 border-[#18181B] shadow-[3px_3px_0px_0px_#18181B] hover:-translate-x-[1px] hover:-translate-y-[1px] hover:shadow-[4px_4px_0px_0px_#18181B] active:translate-x-[1px] active:translate-y-[1px] active:shadow-none flex items-center justify-center transition-all text-[#18181B] ${userRole === 'Kepala Sekolah' ? 'bg-[#6C91BF]' : userRole === 'Bendahara' ? 'bg-[#52B788]' : 'bg-[#F2CC8F]'}`}>
 								{userRole === 'Kepala Sekolah' ? (
 									<span className='text-lg'>🎓</span>
 								) : userRole === 'Bendahara' ? (
@@ -732,71 +732,203 @@ export default function Home() {
 							onClick={handleLogout}
 							title='Keluar Akun'
 							aria-label='Keluar Akun'
-							className='w-11 h-11 shrink-0 rounded-xl bg-white border-2 border-[#0D0D0D] shadow-[3px_3px_0px_0px_#0D0D0D] hover:bg-[#E8451A] hover:text-white hover:-translate-x-[1px] hover:-translate-y-[1px] hover:shadow-[4px_4px_0px_0px_#0D0D0D] active:translate-x-[1px] active:translate-y-[1px] active:shadow-none flex items-center justify-center transition-all text-[#0D0D0D] cursor-pointer'>
+							className='w-11 h-11 shrink-0 rounded-xl bg-white border-2 border-[#18181B] shadow-[3px_3px_0px_0px_#18181B] hover:bg-[#E07A5F] hover:-translate-x-[1px] hover:-translate-y-[1px] hover:shadow-[4px_4px_0px_0px_#18181B] active:translate-x-[1px] active:translate-y-[1px] active:shadow-none flex items-center justify-center transition-all text-[#18181B] cursor-pointer'>
 							<LogOut className='w-5 h-5' strokeWidth={2.5} />
 						</button>
 						<Link
 							href='/pengaturan'
 							title='Pengaturan'
 							aria-label='Pengaturan'
-							className='w-11 h-11 shrink-0 rounded-xl bg-white border-2 border-[#0D0D0D] shadow-[3px_3px_0px_0px_#0D0D0D] hover:bg-[#F5C518] hover:-translate-x-[1px] hover:-translate-y-[1px] hover:shadow-[4px_4px_0px_0px_#0D0D0D] active:translate-x-[1px] active:translate-y-[1px] active:shadow-none flex items-center justify-center transition-all text-[#0D0D0D] group'>
+							className='w-11 h-11 shrink-0 rounded-xl bg-white border-2 border-[#18181B] shadow-[3px_3px_0px_0px_#18181B] hover:bg-[#F2CC8F] hover:-translate-x-[1px] hover:-translate-y-[1px] hover:shadow-[4px_4px_0px_0px_#18181B] active:translate-x-[1px] active:translate-y-[1px] active:shadow-none flex items-center justify-center transition-all text-[#18181B] group'>
 							<Settings className='w-5 h-5 group-hover:rotate-45 transition-transform duration-300' strokeWidth={2.5} />
 						</Link>
 					</div>
 				</div>
 
-				{/* Banner Khusus: Wali Kelas Rombel Binaan */}
-				{waliKelasData?.isWaliKelas && (
-					<div className='mb-8 bg-[#FFE8DC] border-[3px] border-[#0D0D0D] p-4 sm:p-6 rounded-2xl shadow-[4px_4px_0px_0px_#0D0D0D] md:shadow-[6px_6px_0px_0px_#0D0D0D] flex flex-col md:flex-row md:items-center justify-between gap-4 sm:gap-5'>
-						<div className='flex items-start gap-3.5 sm:gap-4 min-w-0'>
-							<div className='w-11 h-11 sm:w-13 sm:h-13 bg-[#F5C518] border-2 border-[#0D0D0D] rounded-xl flex items-center justify-center text-[#0D0D0D] shadow-[3px_3px_0px_0px_#0D0D0D] shrink-0'>
-								<Star className='w-5 h-5 sm:w-6 sm:h-6 fill-[#0D0D0D]' strokeWidth={2.5} />
-							</div>
-							<div className='min-w-0 flex-1'>
-								<div className='flex flex-wrap items-center gap-1.5 mb-1.5'>
-									<span className='px-2 py-0.5 bg-[#0D0D0D] text-[#F5C518] text-[10px] sm:text-[11px] font-black uppercase rounded-md border border-[#0D0D0D]'>
-										Wali Kelas Aktif
-									</span>
-									<span className='px-2 py-0.5 bg-white text-[#0D0D0D] text-[10px] sm:text-[11px] font-extrabold uppercase rounded-md border-2 border-[#0D0D0D]'>
-										Rombel {waliKelasData.kelas.nama_kelas}
-									</span>
-								</div>
-								<h2 className='text-base sm:text-xl font-black uppercase text-[#0D0D0D] tracking-tight leading-snug'>
-									Kelas Binaan: {waliKelasData.kelas.nama_kelas}
-								</h2>
-								<p className='text-xs sm:text-sm font-bold text-[#0D0D0D]/80 mt-1 flex flex-wrap items-center gap-1.5'>
-									<span>{waliKelasData.stats?.totalSiswa || 0} Siswa Terdaftar</span>
-									<span>&bull;</span>
-									{waliKelasData.stats?.absensiHariIni?.recorded ? (
-										<span className='inline-flex items-center gap-1 text-[#00A693] font-extrabold'>
-											<CheckCircle2 className='w-3.5 h-3.5 shrink-0' strokeWidth={2.5} />
-											Presensi: {waliKelasData.stats.absensiHariIni.persentaseHadir}% Hadir
-										</span>
-									) : (
-										<span className='inline-flex items-center gap-1 text-[#E8451A] font-extrabold'>
-											<AlertTriangle className='w-3.5 h-3.5 shrink-0' strokeWidth={2.5} />
-											Presensi hari ini belum dicatat
-										</span>
-									)}
-								</p>
-							</div>
-						</div>
+				{/* Card Khusus: Wali Kelas Rombel Binaan */}
+				{waliKelasData?.isWaliKelas && (() => {
+					const wkStats = waliKelasData.stats || {};
+					const absenToday = wkStats.absensiHariIni || {};
+					const poinStats = wkStats.poin || {};
+					const perhatianCount = waliKelasData.siswaPerhatian?.length || 0;
+					const bolosCount = waliKelasData.siswaBolosList?.length || 0;
 
-						<div className='flex items-center gap-2.5 w-full md:w-auto shrink-0'>
-							<Link
-								href='/wali-kelas'
-								className='flex-1 md:flex-initial inline-flex items-center justify-center gap-2 px-4 py-2.5 min-h-[44px] bg-[#0D0D0D] text-white hover:bg-[#E8451A] border-2 border-[#0D0D0D] rounded-xl shadow-[3px_3px_0px_0px_#0D0D0D] hover:-translate-x-[1px] hover:-translate-y-[1px] hover:shadow-[4px_4px_0px_0px_#0D0D0D] active:translate-x-[1px] active:translate-y-[1px] active:shadow-none transition-all text-xs sm:text-sm font-black uppercase tracking-wide whitespace-nowrap'>
-								<span>Hub Wali Kelas</span>
-								<ArrowRight className='w-4 h-4 shrink-0' strokeWidth={2.5} />
-							</Link>
-							<Link
-								href='/wali-kelas?tab=presensi'
-								className='inline-flex items-center justify-center px-4 py-2.5 min-h-[44px] bg-white text-[#0D0D0D] hover:bg-[#F5C518] border-2 border-[#0D0D0D] rounded-xl shadow-[3px_3px_0px_0px_#0D0D0D] hover:-translate-x-[1px] hover:-translate-y-[1px] hover:shadow-[4px_4px_0px_0px_#0D0D0D] active:translate-x-[1px] active:translate-y-[1px] active:shadow-none transition-all text-xs sm:text-sm font-black whitespace-nowrap'>
-								Presensi
-							</Link>
-						</div>
-					</div>
-				)}
+					return (
+						<section className='mb-8 bg-[#F6F4EF] border-[3px] border-[#18181B] rounded-2xl shadow-[4px_4px_0px_0px_#18181B] md:shadow-[6px_6px_0px_0px_#18181B] overflow-hidden'>
+							{/* Top Header Band */}
+							<div className='bg-[#F2CC8F] border-b-[3px] border-[#18181B] px-4 py-3.5 sm:px-6 sm:py-4 flex flex-col md:flex-row md:items-center justify-between gap-3'>
+								<div className='flex items-center gap-3.5 min-w-0'>
+									<div className='w-11 h-11 sm:w-12 sm:h-12 bg-white border-2 border-[#18181B] rounded-xl flex items-center justify-center text-[#18181B] shadow-[3px_3px_0px_0px_#18181B] shrink-0'>
+										<Star className='w-5 h-5 sm:w-6 sm:h-6 fill-[#F2CC8F]' strokeWidth={2.5} />
+									</div>
+									<div className='min-w-0'>
+										<div className='flex flex-wrap items-center gap-1.5 mb-1'>
+											<span className='inline-block px-2 py-0.5 bg-[#18181B] text-[#F2CC8F] text-[10px] font-black uppercase tracking-wider rounded-md'>
+												Wali Kelas Aktif
+											</span>
+											<span className='inline-block px-2 py-0.5 bg-white text-[#18181B] text-[10px] font-black uppercase tracking-wider rounded-md border border-[#18181B]'>
+												{waliKelasData.tahunAjar?.nama ? `TA ${waliKelasData.tahunAjar.nama}` : 'Rombel Binaan'}
+											</span>
+										</div>
+										<h2 className='text-lg sm:text-xl font-black text-[#18181B] tracking-tight leading-tight truncate'>
+											Kelas Binaan: {waliKelasData.kelas.nama_kelas}
+										</h2>
+									</div>
+								</div>
+
+								{/* CTA Desktop */}
+								<div className='hidden md:flex items-center gap-2.5 shrink-0'>
+									<Link
+										href='/wali-kelas'
+										className='inline-flex items-center justify-center gap-2 px-4 py-2.5 min-h-[44px] bg-[#18181B] text-white hover:bg-[#E07A5F] hover:text-[#18181B] border-2 border-[#18181B] rounded-xl shadow-[3px_3px_0px_0px_#18181B] hover:-translate-x-[1px] hover:-translate-y-[1px] hover:shadow-[4px_4px_0px_0px_#18181B] active:translate-x-[1px] active:translate-y-[1px] active:shadow-none transition-all text-sm font-black uppercase tracking-wide whitespace-nowrap'>
+										<span>Hub Wali Kelas</span>
+										<ArrowRight className='w-4 h-4 shrink-0' strokeWidth={2.5} />
+									</Link>
+									<Link
+										href='/wali-kelas?tab=presensi'
+										className='inline-flex items-center justify-center px-4 py-2.5 min-h-[44px] bg-white text-[#18181B] hover:bg-[#EDEAE2] border-2 border-[#18181B] rounded-xl shadow-[3px_3px_0px_0px_#18181B] hover:-translate-x-[1px] hover:-translate-y-[1px] hover:shadow-[4px_4px_0px_0px_#18181B] active:translate-x-[1px] active:translate-y-[1px] active:shadow-none transition-all text-sm font-black whitespace-nowrap'>
+										Presensi
+									</Link>
+								</div>
+							</div>
+
+							{/* Body Metrics */}
+							<div className='p-4 sm:p-5 md:p-6 space-y-3.5'>
+								<div className='grid grid-cols-2 sm:grid-cols-3 gap-3 sm:gap-4'>
+									{/* Stat 1: Siswa Binaan */}
+									<div className='bg-white border-2 border-[#18181B] rounded-xl shadow-[3px_3px_0px_0px_#18181B] p-3 sm:p-4 flex flex-col justify-between gap-2.5'>
+										<div className='flex items-center justify-between gap-2'>
+											<span className='text-[11px] font-extrabold uppercase tracking-wider text-[#18181B]/70'>
+												Siswa
+											</span>
+											<div className='w-7 h-7 rounded-lg bg-[#6C91BF] border-2 border-[#18181B] text-[#18181B] flex items-center justify-center shadow-[2px_2px_0px_0px_#18181B] shrink-0'>
+												<Users className='w-3.5 h-3.5' strokeWidth={2.5} />
+											</div>
+										</div>
+										<div>
+											<p className='text-2xl sm:text-3xl font-black text-[#18181B] leading-none font-mono'>
+												{wkStats.totalSiswa || 0}
+												<span className='text-xs font-sans font-bold text-[#18181B]/70 ml-1'>Siswa</span>
+											</p>
+											<div className='flex flex-wrap items-center gap-1.5 mt-2'>
+												<span className='px-1.5 py-0.5 bg-[#EDEAE2] border border-[#18181B] rounded text-[10px] font-extrabold text-[#18181B]'>
+													{wkStats.lakiLaki || 0} L
+												</span>
+												<span className='px-1.5 py-0.5 bg-[#EDEAE2] border border-[#18181B] rounded text-[10px] font-extrabold text-[#18181B]'>
+													{wkStats.perempuan || 0} P
+												</span>
+											</div>
+										</div>
+									</div>
+
+									{/* Stat 2: Perilaku & Poin */}
+									<div className='bg-white border-2 border-[#18181B] rounded-xl shadow-[3px_3px_0px_0px_#18181B] p-3 sm:p-4 flex flex-col justify-between gap-2.5'>
+										<div className='flex items-center justify-between gap-2'>
+											<span className='text-[11px] font-extrabold uppercase tracking-wider text-[#18181B]/70'>
+												Poin Kelas
+											</span>
+											<div className='w-7 h-7 rounded-lg bg-[#E07A5F] border-2 border-[#18181B] text-[#18181B] flex items-center justify-center shadow-[2px_2px_0px_0px_#18181B] shrink-0'>
+												<Award className='w-3.5 h-3.5' strokeWidth={2.5} />
+											</div>
+										</div>
+										<div>
+											<div className='flex flex-wrap items-center gap-1.5 font-mono'>
+												<span className='px-2 py-0.5 rounded-md bg-[#52B788] text-[#18181B] border border-[#18181B] text-xs sm:text-sm font-black'>
+													+{poinStats.totalPositif || 0}
+												</span>
+												<span className='px-2 py-0.5 rounded-md bg-[#E07A5F] text-[#18181B] border border-[#18181B] text-xs sm:text-sm font-black'>
+													-{poinStats.totalNegatif || 0}
+												</span>
+											</div>
+											<p className={`text-[11px] sm:text-xs font-extrabold mt-2 ${perhatianCount > 0 || bolosCount > 0 ? 'text-[#B44A2D]' : 'text-[#2D7A58]'}`}>
+												{perhatianCount > 0
+													? `${perhatianCount} perlu perhatian`
+													: bolosCount > 0
+														? `${bolosCount} indikasi bolos`
+														: 'Kondisi kelas aman'}
+											</p>
+										</div>
+									</div>
+
+									{/* Stat 3: Presensi Hari Ini */}
+									<div className={`col-span-2 sm:col-span-1 border-2 border-[#18181B] rounded-xl shadow-[3px_3px_0px_0px_#18181B] p-3 sm:p-4 flex flex-col justify-between gap-2.5 ${absenToday.recorded || absenToday.isJumat ? 'bg-white' : 'bg-[#EDEAE2]'}`}>
+										<div className='flex items-center justify-between gap-2'>
+											<span className='text-[11px] font-extrabold uppercase tracking-wider text-[#18181B]/70'>
+												Presensi Hari Ini
+											</span>
+											<div className={`w-7 h-7 rounded-lg border-2 border-[#18181B] text-[#18181B] flex items-center justify-center shadow-[2px_2px_0px_0px_#18181B] shrink-0 ${absenToday.recorded ? 'bg-[#52B788]' : absenToday.isJumat ? 'bg-[#F2CC8F]' : 'bg-[#E07A5F]'}`}>
+												<ClipboardCheck className='w-3.5 h-3.5' strokeWidth={2.5} />
+											</div>
+										</div>
+										<div>
+											{absenToday.isJumat ? (
+												<>
+													<p className='text-sm sm:text-base font-black text-[#18181B]'>
+														Hari Libur (Jumat)
+													</p>
+													<p className='text-[11px] font-bold text-[#18181B]/70 mt-1'>
+														Tidak ada KBM reguler
+													</p>
+												</>
+											) : absenToday.recorded ? (
+												<div className='space-y-2'>
+													<div className='flex items-center justify-between gap-2'>
+														<span className='inline-flex items-center gap-1 text-sm sm:text-base font-black text-[#2D7A58]'>
+															<CheckCircle2 className='w-4 h-4 shrink-0' strokeWidth={2.5} />
+															{absenToday.persentaseHadir ?? 0}% Hadir
+														</span>
+														<span className='text-[11px] font-extrabold text-[#18181B]/70 font-mono'>
+															{absenToday.hadir || 0}/{wkStats.totalSiswa || 0}
+														</span>
+													</div>
+													{/* Progress Bar Neobrutalist */}
+													<div className='w-full h-2.5 bg-[#F6F4EF] border-2 border-[#18181B] rounded-full overflow-hidden'>
+														<div
+															className='h-full bg-[#52B788]'
+															style={{ width: `${Math.min(100, Math.max(0, absenToday.persentaseHadir ?? 0))}%` }}
+														/>
+													</div>
+													<div className='flex items-center justify-between gap-1 text-[10px] sm:text-[11px] font-extrabold text-[#18181B]/80 font-mono'>
+														<span>S:{absenToday.sakit || 0}</span>
+														<span>I:{absenToday.izin || 0}</span>
+														<span className={absenToday.alfa > 0 ? 'text-[#B44A2D]' : ''}>
+															A:{absenToday.alfa || 0}
+														</span>
+													</div>
+												</div>
+											) : (
+												<div>
+													<p className='inline-flex items-center gap-1.5 text-xs sm:text-sm font-black text-[#B44A2D]'>
+														<AlertTriangle className='w-4 h-4 shrink-0' strokeWidth={2.5} />
+														<span>Belum dicatat hari ini</span>
+													</p>
+													<p className='text-[11px] font-bold text-[#18181B]/75 mt-1'>
+														Ketuk tombol Presensi untuk mulai rekap.
+													</p>
+												</div>
+											)}
+										</div>
+									</div>
+								</div>
+
+								{/* CTA Mobile */}
+								<div className='flex md:hidden items-center gap-2.5 pt-0.5'>
+									<Link
+										href='/wali-kelas'
+										className='flex-1 inline-flex items-center justify-center gap-2 px-4 py-2.5 min-h-[44px] bg-[#18181B] text-white hover:bg-[#E07A5F] hover:text-[#18181B] border-2 border-[#18181B] rounded-xl shadow-[3px_3px_0px_0px_#18181B] active:translate-x-[1px] active:translate-y-[1px] active:shadow-none transition-all text-xs font-black uppercase tracking-wide whitespace-nowrap'>
+										<span>Hub Wali Kelas</span>
+										<ArrowRight className='w-4 h-4 shrink-0' strokeWidth={2.5} />
+									</Link>
+									<Link
+										href='/wali-kelas?tab=presensi'
+										className='inline-flex items-center justify-center px-4 py-2.5 min-h-[44px] bg-white text-[#18181B] hover:bg-[#F2CC8F] border-2 border-[#18181B] rounded-xl shadow-[3px_3px_0px_0px_#18181B] active:translate-x-[1px] active:translate-y-[1px] active:shadow-none transition-all text-xs font-black whitespace-nowrap'>
+										Presensi
+									</Link>
+								</div>
+							</div>
+						</section>
+					);
+				})()}
 
 				{/* Statistik Cards */}
 				<StatistikCards stat={stat} />

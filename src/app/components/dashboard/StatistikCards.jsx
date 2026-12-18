@@ -4,7 +4,7 @@ export default function StatistikCards({ stat }) {
 			{/* Siswa */}
 			<div className='neo-card-blue flex flex-col justify-between'>
 				<div className='flex items-center justify-between mb-2'>
-					<div className='bg-white/20 border-2 border-transparent rounded-xl p-2 sm:p-3'>
+					<div className='bg-black/10 border-2 border-transparent rounded-xl p-2 sm:p-3'>
 						<svg
 							className='w-6 h-6 sm:w-8 sm:h-8'
 							fill='none'
@@ -20,7 +20,7 @@ export default function StatistikCards({ stat }) {
 					</div>
 				</div>
 				<p className='text-2xl sm:text-4xl font-bold mb-1'>{stat.siswa}</p>
-				<p className='text-xs sm:text-sm text-white/90'>Total Siswa Aktif</p>
+				<p className='text-xs sm:text-sm opacity-85 font-semibold'>Total Siswa Aktif</p>
 			</div>
 
 			{/* Mapel */}
@@ -48,7 +48,7 @@ export default function StatistikCards({ stat }) {
 			{/* Kelas */}
 			<div className='neo-card-orange flex flex-col justify-between'>
 				<div className='flex items-center justify-between mb-2'>
-					<div className='bg-white/20 border-2 border-transparent rounded-xl p-2 sm:p-3'>
+					<div className='bg-black/10 border-2 border-transparent rounded-xl p-2 sm:p-3'>
 						<svg
 							className='w-6 h-6 sm:w-8 sm:h-8'
 							fill='none'
@@ -64,13 +64,13 @@ export default function StatistikCards({ stat }) {
 					</div>
 				</div>
 				<p className='text-2xl sm:text-4xl font-bold mb-1'>{stat.kelas}</p>
-				<p className='text-xs sm:text-sm text-white/90'>Total Kelas</p>
+				<p className='text-xs sm:text-sm opacity-85 font-semibold'>Total Kelas</p>
 			</div>
 
 			{/* Jurnal */}
 			<div className='neo-card-teal flex flex-col justify-between'>
 				<div className='flex items-center justify-between mb-2'>
-					<div className='bg-white/20 border-2 border-transparent rounded-xl p-2 sm:p-3'>
+					<div className='bg-black/10 border-2 border-transparent rounded-xl p-2 sm:p-3'>
 						<svg
 							className='w-6 h-6 sm:w-8 sm:h-8'
 							fill='none'
@@ -86,7 +86,7 @@ export default function StatistikCards({ stat }) {
 					</div>
 				</div>
 				<p className='text-2xl sm:text-4xl font-bold mb-1'>{stat.jurnal}</p>
-				<p className='text-xs sm:text-sm text-white/90'>Jurnal Terisi</p>
+				<p className='text-xs sm:text-sm opacity-85 font-semibold'>Jurnal Terisi</p>
 			</div>
 		</div>
 	);

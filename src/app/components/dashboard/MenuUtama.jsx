@@ -1,34 +1,31 @@
 import Link from 'next/link';
 
 export default function MenuUtama({ filteredMenuItems }) {
-	const bgMap = {
-		'neo-card-orange': 'bg-[#E8451A]',
-		'neo-card-yellow': 'bg-[#F5C518]',
-		'neo-card-teal': 'bg-[#00A693]',
-		'neo-card-blue': 'bg-[#2F80ED]',
-		'neo-card-peach': 'bg-[#FFE8DC]',
+	const iconBgMap = {
+		'neo-card-orange': 'bg-[#E07A5F] text-[#18181B]',
+		'neo-card-yellow': 'bg-[#F2CC8F] text-[#18181B]',
+		'neo-card-teal': 'bg-[#52B788] text-[#18181B]',
+		'neo-card-blue': 'bg-[#6C91BF] text-[#18181B]',
+		'neo-card-peach': 'bg-[#EDEAE2] text-[#18181B]',
 	};
-
-
 
 	return (
 		<div className='mb-8'>
-			<h2 className='text-xl sm:text-2xl font-bold text-gray-800 mb-4 flex items-center gap-2'>
+			<h2 className='text-xl sm:text-2xl font-black text-[#18181B] mb-4 flex items-center gap-2'>
 				<span className='text-2xl'>📚</span>
 				Menu Utama
 			</h2>
-			<div className='grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4 sm:gap-6'>
+			<div className='grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3.5 sm:gap-5'>
 				{filteredMenuItems.map((item, idx) => (
 					<Link
 						key={idx}
 						href={item.route}
-						className={`${item.color} cursor-pointer group flex flex-col items-center justify-center text-center gap-3`}>
-						
-						<div className='bg-black/10 border-2 border-transparent group-hover:border-black rounded-xl p-3 sm:p-4 text-current transition-all group-hover:scale-110 group-hover:-rotate-3'>
-							<div className="[&>svg]:w-6 [&>svg]:h-6 sm:[&>svg]:w-8 sm:[&>svg]:h-8">{item.icon}</div>
+						className='neo-card cursor-pointer group flex flex-col items-center justify-center text-center gap-3 hover:bg-[#F6F4EF]'>
+						<div className={`${iconBgMap[item.color] || 'bg-[#EDEAE2] text-[#18181B]'} border-2 border-[#18181B] shadow-[2px_2px_0px_0px_#18181B] rounded-xl p-3 sm:p-3.5 transition-transform group-hover:scale-105 group-hover:-rotate-2`}>
+							<div className='[&>svg]:w-6 [&>svg]:h-6 sm:[&>svg]:w-7 sm:[&>svg]:h-7'>{item.icon}</div>
 						</div>
 
-						<p className='font-bold text-sm sm:text-base text-current'>
+						<p className='font-extrabold text-sm sm:text-base text-[#18181B]'>
 							{item.label}
 						</p>
 					</Link>

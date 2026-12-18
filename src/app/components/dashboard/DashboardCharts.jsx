@@ -105,10 +105,10 @@ export default function DashboardCharts() {
 
 	if (isLoading) {
 		return (
-			<div className='bg-white border-[3px] border-black shadow-[8px_8px_0px_0px_#0D0D0D] rounded-2xl flex items-center justify-center min-h-[300px] mb-8'>
+			<div className='bg-white border-[3px] border-[#18181B] shadow-[6px_6px_0px_0px_#18181B] rounded-2xl flex items-center justify-center min-h-[300px] mb-8'>
 				<div className='animate-pulse flex flex-col items-center gap-4'>
-					<div className='w-12 h-12 border-4 border-black border-t-yellow-400 rounded-full animate-spin'></div>
-					<p className='text-black font-black uppercase tracking-wider'>Memuat Visualisasi Data...</p>
+					<div className='w-12 h-12 border-4 border-[#18181B] border-t-[#F2CC8F] rounded-full animate-spin'></div>
+					<p className='text-[#18181B] font-black uppercase tracking-wider'>Memuat Visualisasi Data...</p>
 				</div>
 			</div>
 		);
@@ -117,33 +117,33 @@ export default function DashboardCharts() {
 	return (
 		<div className='grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-8 mb-8'>
 			{/* Chart 1: Poin per Kelas */}
-			<div className='bg-[#FFF5F0] border-[3px] border-black shadow-[8px_8px_0px_0px_#0D0D0D] rounded-2xl p-6'>
-				<div className='mb-6 border-b-[3px] border-black pb-4'>
-					<h2 className='text-2xl font-black text-black flex items-center gap-3 uppercase tracking-wider'>
-						<span className='bg-yellow-300 border-2 border-black p-2 rounded-lg shadow-[2px_2px_0px_0px_#0D0D0D]'>📊</span>
+			<div className='bg-white border-[3px] border-[#18181B] shadow-[6px_6px_0px_0px_#18181B] rounded-2xl p-5 sm:p-6'>
+				<div className='mb-6 border-b-2 border-[#18181B] pb-4'>
+					<h2 className='text-xl sm:text-2xl font-black text-[#18181B] flex items-center gap-3 uppercase tracking-wider'>
+						<span className='bg-[#F2CC8F] border-2 border-[#18181B] p-2 rounded-lg shadow-[2px_2px_0px_0px_#18181B]'>📊</span>
 						Distribusi Poin Kelas
 					</h2>
-					<p className='text-sm text-black font-bold mt-2'>Akumulasi poin positif dan negatif per kelas</p>
+					<p className='text-sm text-[#18181B]/75 font-bold mt-2'>Akumulasi poin positif dan negatif per kelas</p>
 				</div>
 				<div className='h-[300px] w-full'>
 					{poinData.length > 0 ? (
 						<ResponsiveContainer width='100%' height='100%'>
 							<BarChart data={poinData} margin={{ top: 20, right: 30, left: 0, bottom: 5 }}>
-								<CartesianGrid strokeDasharray='0' vertical={false} stroke='#000000' strokeWidth={2} />
-								<XAxis dataKey='name' axisLine={{ stroke: '#000', strokeWidth: 3 }} tickLine={{ stroke: '#000', strokeWidth: 3 }} tick={{ fill: '#000', fontSize: 14, fontWeight: 'bold' }} />
-								<YAxis axisLine={{ stroke: '#000', strokeWidth: 3 }} tickLine={{ stroke: '#000', strokeWidth: 3 }} tick={{ fill: '#000', fontSize: 14, fontWeight: 'bold' }} />
+								<CartesianGrid strokeDasharray='0' vertical={false} stroke='#18181B' strokeOpacity={0.18} strokeWidth={1.5} />
+								<XAxis dataKey='name' axisLine={{ stroke: '#18181B', strokeWidth: 2.5 }} tickLine={{ stroke: '#18181B', strokeWidth: 2.5 }} tick={{ fill: '#18181B', fontSize: 13, fontWeight: 'bold' }} />
+								<YAxis axisLine={{ stroke: '#18181B', strokeWidth: 2.5 }} tickLine={{ stroke: '#18181B', strokeWidth: 2.5 }} tick={{ fill: '#18181B', fontSize: 13, fontWeight: 'bold' }} />
 								<Tooltip 
-									cursor={{ fill: 'rgba(0,0,0,0.1)' }}
-									contentStyle={{ backgroundColor: '#fff', borderRadius: '0px', border: '3px solid #000', boxShadow: '4px 4px 0px 0px #000', fontWeight: 'bold', color: '#000' }}
-									itemStyle={{ color: '#000', fontWeight: '900' }}
+									cursor={{ fill: 'rgba(24,24,27,0.06)' }}
+									contentStyle={{ backgroundColor: '#fff', borderRadius: '10px', border: '2px solid #18181B', boxShadow: '4px 4px 0px 0px #18181B', fontWeight: 'bold', color: '#18181B' }}
+									itemStyle={{ color: '#18181B', fontWeight: '900' }}
 								/>
-								<Legend wrapperStyle={{ paddingTop: '20px', fontWeight: 'bold', color: '#000' }} />
-								<Bar dataKey='Positif' fill='#4ade80' stroke='#000' strokeWidth={3} radius={[0, 0, 0, 0]} maxBarSize={40} />
-								<Bar dataKey='Negatif' fill='#f87171' stroke='#000' strokeWidth={3} radius={[0, 0, 0, 0]} maxBarSize={40} />
+								<Legend wrapperStyle={{ paddingTop: '20px', fontWeight: 'bold', color: '#18181B' }} />
+								<Bar dataKey='Positif' fill='#52B788' stroke='#18181B' strokeWidth={2.5} radius={[4, 4, 0, 0]} maxBarSize={40} />
+								<Bar dataKey='Negatif' fill='#E07A5F' stroke='#18181B' strokeWidth={2.5} radius={[4, 4, 0, 0]} maxBarSize={40} />
 							</BarChart>
 						</ResponsiveContainer>
 					) : (
-						<div className='h-full flex items-center justify-center text-black bg-white rounded-xl border-2 border-black shadow-[2px_2px_0px_0px_#0D0D0D] font-bold'>
+						<div className='h-full flex items-center justify-center text-[#18181B] bg-[#F6F4EF] rounded-xl border-2 border-[#18181B] shadow-[2px_2px_0px_0px_#18181B] font-bold'>
 							Belum ada data poin siswa
 						</div>
 					)}
@@ -151,31 +151,31 @@ export default function DashboardCharts() {
 			</div>
 
 			{/* Chart 2: Tren Jurnal */}
-			<div className='bg-[#FFF5F0] border-[3px] border-black shadow-[8px_8px_0px_0px_#0D0D0D] rounded-2xl p-6'>
-				<div className='mb-6 border-b-[3px] border-black pb-4'>
-					<h2 className='text-2xl font-black text-black flex items-center gap-3 uppercase tracking-wider'>
-						<span className='bg-cyan-300 border-2 border-black p-2 rounded-lg shadow-[2px_2px_0px_0px_#0D0D0D]'>📈</span>
+			<div className='bg-white border-[3px] border-[#18181B] shadow-[6px_6px_0px_0px_#18181B] rounded-2xl p-5 sm:p-6'>
+				<div className='mb-6 border-b-2 border-[#18181B] pb-4'>
+					<h2 className='text-xl sm:text-2xl font-black text-[#18181B] flex items-center gap-3 uppercase tracking-wider'>
+						<span className='bg-[#EDEAE2] border-2 border-[#18181B] p-2 rounded-lg shadow-[2px_2px_0px_0px_#18181B]'>📈</span>
 						Aktivitas Mengajar
 					</h2>
-					<p className='text-sm text-black font-bold mt-2'>Grafik pengisian jurnal mengajar harian (7 Hari)</p>
+					<p className='text-sm text-[#18181B]/75 font-bold mt-2'>Grafik pengisian jurnal mengajar harian (7 Hari)</p>
 				</div>
 				<div className='h-[300px] w-full'>
 					<ResponsiveContainer width='100%' height='100%'>
 						<LineChart data={jurnalData} margin={{ top: 20, right: 30, left: 0, bottom: 5 }}>
-							<CartesianGrid strokeDasharray='0' vertical={false} stroke='#000000' strokeWidth={2} />
-							<XAxis dataKey='name' axisLine={{ stroke: '#000', strokeWidth: 3 }} tickLine={{ stroke: '#000', strokeWidth: 3 }} tick={{ fill: '#000', fontSize: 14, fontWeight: 'bold' }} />
-							<YAxis axisLine={{ stroke: '#000', strokeWidth: 3 }} tickLine={{ stroke: '#000', strokeWidth: 3 }} tick={{ fill: '#000', fontSize: 14, fontWeight: 'bold' }} allowDecimals={false} />
+							<CartesianGrid strokeDasharray='0' vertical={false} stroke='#18181B' strokeOpacity={0.18} strokeWidth={1.5} />
+							<XAxis dataKey='name' axisLine={{ stroke: '#18181B', strokeWidth: 2.5 }} tickLine={{ stroke: '#18181B', strokeWidth: 2.5 }} tick={{ fill: '#18181B', fontSize: 13, fontWeight: 'bold' }} />
+							<YAxis axisLine={{ stroke: '#18181B', strokeWidth: 2.5 }} tickLine={{ stroke: '#18181B', strokeWidth: 2.5 }} tick={{ fill: '#18181B', fontSize: 13, fontWeight: 'bold' }} allowDecimals={false} />
 							<Tooltip 
-								contentStyle={{ backgroundColor: '#fff', borderRadius: '0px', border: '3px solid #000', boxShadow: '4px 4px 0px 0px #000', fontWeight: 'bold', color: '#000' }}
-								itemStyle={{ color: '#000', fontWeight: '900' }}
+								contentStyle={{ backgroundColor: '#fff', borderRadius: '10px', border: '2px solid #18181B', boxShadow: '4px 4px 0px 0px #18181B', fontWeight: 'bold', color: '#18181B' }}
+								itemStyle={{ color: '#18181B', fontWeight: '900' }}
 							/>
 							<Line 
 								type='linear' 
 								dataKey='Jurnal Diisi' 
-								stroke='#000' 
-								strokeWidth={4} 
-								dot={{ r: 6, strokeWidth: 3, stroke: '#000', fill: '#fcd34d' }} 
-								activeDot={{ r: 10, fill: '#fcd34d', stroke: '#000', strokeWidth: 3 }} 
+								stroke='#6C91BF' 
+								strokeWidth={3.5} 
+								dot={{ r: 5, strokeWidth: 2.5, stroke: '#18181B', fill: '#F2CC8F' }} 
+								activeDot={{ r: 8, fill: '#E07A5F', stroke: '#18181B', strokeWidth: 2.5 }} 
 							/>
 						</LineChart>
 					</ResponsiveContainer>
