@@ -34,6 +34,7 @@ Neobrutalism adalah reaksi terhadap desain yang terlalu "halus" dan generik. Ia 
 - Latar gelap (hitam) boleh dipadukan teks putih (misalnya tombol CTA).
 - Jangan gunakan lebih dari **3 warna mencolok** dalam satu layar.
 - Shadow selalu berwarna hitam (`#0D0D0D`), tidak pernah abu-abu transparan.
+- **Latar belakang halaman wajib solid/flat (`#FFF5F0`)**: **dilarang** menggunakan *background dot* (bintik-bintik / `radial-gradient` dots), *grid pattern*, ataupun gradien pada latar utama.
 
 ---
 
@@ -543,18 +544,44 @@ Semua bayangan di sistem ini bersifat **hard / offset shadow** — tidak ada blu
 
 ---
 
+## Mobile-First Design (PWA & Layar Kecil)
+
+Aplikasi ini digunakan secara aktif sebagai **Mobile Progressive Web App (PWA)** di layar ponsel (`360px–430px`) hingga desktop. Seluruh antarmuka wajib dibangun dengan pendekatan **mobile-first**:
+
+### 1. Viewport, Container & Overflow
+- Gunakan `min-h-[100dvh]` (bukan `h-screen`) agar tinggi halaman aman terhadap *address bar* dinamis browser mobile.
+- Padding horizontal minimum di mobile: `1rem` (`px-4`), naik ke `1.5rem` (`sm:px-6`) dan `2rem` (`lg:px-8`) pada layar lebih besar.
+- Dilarang menyebabkan *horizontal overflow* di seluruh viewport `< 768px`.
+
+### 2. Kompresi Kartu, Bento & Shadow di Mobile
+- **Skala Shadow Mobile**: Di bawah `768px` (`< md`), batasi hard shadow ke `--shadow-xs` (`2px`) hingga `--shadow-md` (`4px–5px`). Shadow besar (`6px–8px`) hanya untuk `md:` ke atas agar layar HP tidak terasa sempit atau penuh sesak.
+- **Penyatuan / Penyederhanaan Bento Multi-Tile**: Layout multi-kartu atau Bento di desktop harus dikompres pada mobile—satukan kartu identitas + kartu aksi utama menjadi satu bingkai terpadu atau sembunyikan tile informasi sekunder yang tidak esensial agar aksi utama langsung terlihat tanpa *scroll*.
+- **Header Halaman**: Judul dan tombol aksi di mobile harus tetap ringkas (`flex-wrap` atau ikon kompak), serta dropdown/chip (seperti pemilih periode) wajib menghitung batas tepi layar agar tidak terpotong di kanan/kiri.
+
+### 3. Touch Target & Input Mobile
+- Tinggi minimum elemen interaktif (tombol, tab, chip, checkbox wrapper, item menu): **`44px` (`min-h-[44px]`)**.
+- Ukuran font minimum pada `<input>`, `<select>`, dan `<textarea>`: **`16px` (`text-base`)** di mobile untuk mencegah *auto-zoom* pada iOS Safari.
+- Berikan `padding-bottom` yang aman (`pb-24` atau `pb-safe`) pada halaman panjang agar tombol simpan/aksi tidak tertutup *floating bar* atau gestur sistem.
+
+### 4. Tabel & Halaman Padat Data
+- Seluruh tabel wajib dibungkus kontainer `overflow-x-auto` atau menyediakan tampilan **daftar kartu ringkas** di layar `< md`.
+- Hindari pemakaian `border-[4px]` dan teks `UPPERCASE` di setiap baris data pada mobile; cukup `border-2` untuk kartu kontainer dan tipografi reguler/semibold pada baris data agar mudah dipindai.
+
+---
+
 ## Checklist Implementasi
 
 - [ ] Border `2px solid #0D0D0D` pada semua elemen interaktif
 - [ ] Hard shadow (offset, tanpa blur) pada kartu dan tombol
 - [ ] Font weight **minimum 600** untuk teks penting
-- [ ] Warna latar dari palet yang telah ditentukan (bukan gradien)
+- [ ] Warna latar dari palet yang telah ditentukan (bukan gradien dan **tanpa background dot/pola**)
 - [ ] Hover state: `translate(-2px, -2px)` + shadow lebih besar
 - [ ] Active state: `translate(2px, 2px)` + shadow hilang
 - [ ] Teks selalu hitam atau putih di atas warna aksen
 - [ ] Tidak ada `blur()` atau `opacity` rendah pada shadow
 - [ ] Tidak ada glassmorphism atau efek frosted glass
 - [ ] Radius konsisten (pilih satu ukuran per konteks)
+- [ ] **Mobile-First**: `min-h-[100dvh]`, shadow ringan (`<= 5px`) di mobile, touch target `>= 44px`, input `text-base` (`16px`), dan tanpa *horizontal overflow*
 
 ---
 

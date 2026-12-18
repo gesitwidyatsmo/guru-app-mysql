@@ -138,25 +138,25 @@ export default function NotificationBell() {
 	return (
 		<div className='relative flex-shrink-0' ref={dropdownRef}>
 			<button
+				type='button'
 				onClick={toggleOpen}
 				title='Notifikasi'
-				className='relative p-3 neo-card flex items-center justify-center hover:bg-yellow-400 transition-all duration-200'>
+				aria-label='Notifikasi'
+				className='relative w-11 h-11 rounded-xl bg-white border-2 border-[#0D0D0D] shadow-[3px_3px_0px_0px_#0D0D0D] hover:bg-[#F5C518] hover:-translate-x-[1px] hover:-translate-y-[1px] hover:shadow-[4px_4px_0px_0px_#0D0D0D] active:translate-x-[1px] active:translate-y-[1px] active:shadow-none flex items-center justify-center transition-all text-[#0D0D0D] cursor-pointer'>
 				<svg
-					className='w-6 h-6'
+					className='w-5 h-5'
 					fill='none'
 					stroke='currentColor'
 					viewBox='0 0 24 24'>
 					<path
 						strokeLinecap='round'
 						strokeLinejoin='round'
-						strokeWidth={2}
+						strokeWidth={2.5}
 						d='M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9'
 					/>
 				</svg>
 				{unreadCount > 0 && (
-					<span className='absolute top-2 right-2 flex h-3 w-3 items-center justify-center rounded-full bg-rose-500 text-[10px] font-bold text-white ring-2 ring-white'>
-						{/* If want to show number: unreadCount > 9 ? '9+' : unreadCount */}
-					</span>
+					<span className='absolute top-1.5 right-1.5 flex h-2.5 w-2.5 items-center justify-center rounded-full bg-[#E8451A] ring-2 ring-white' />
 				)}
 			</button>
 

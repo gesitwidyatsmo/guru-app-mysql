@@ -16,6 +16,7 @@ import DashboardCharts from './components/dashboard/DashboardCharts';
 import AcademicPeriodChip, { ArchiveBanner } from './components/AcademicPeriodChip';
 import { useAcademic } from '@/context/AcademicContext';
 import { getTodayDateString } from '@/lib/dateUtils';
+import { AlertTriangle, ArrowRight, CheckCircle2, LogOut, Search, Settings, Star } from 'lucide-react';
 
 export default function Home() {
 	const { buildPeriodeQuery, isLoading: isAcademicLoading } = useAcademic();
@@ -585,31 +586,34 @@ export default function Home() {
 	return (
 		<main className='min-h-screen bg-[var(--background)]'>
 			<ArchiveBanner />
-			<div className='max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8'>
+			<div className='max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-5 sm:py-8'>
 				{/* Header */}
-				<div className='mb-8 flex flex-col md:flex-row items-start md:items-center justify-between gap-4'>
-					<div>
-						<div className='flex flex-wrap items-center gap-2 text-3xl sm:text-4xl font-bold text-black mb-4'>
-							<span>Selamat Datang</span>
-							{userName && (
-								<>
-									<span>,</span> <span className='bg-yellow-300 border-2 border-black px-3 py-1 shadow-[4px_4px_0px_0px_#0D0D0D] rotate-[-2deg] inline-block'>{userName}</span>
-								</>
+				<div className='mb-6 sm:mb-8 flex flex-col md:flex-row items-stretch md:items-center justify-between gap-4'>
+					<div className='min-w-0'>
+						<p className='text-sm sm:text-base font-extrabold text-[#0D0D0D]/75 tracking-tight'>
+							Selamat Datang,
+						</p>
+						<div className='flex flex-wrap items-center gap-2 mt-1.5 mb-3'>
+							{userName ? (
+								<h1 className='bg-[#F5C518] border-2 border-[#0D0D0D] px-3 py-1 rounded-xl shadow-[3px_3px_0px_0px_#0D0D0D] text-lg sm:text-2xl md:text-3xl font-black text-[#0D0D0D] leading-snug'>
+									{userName}
+								</h1>
+							) : (
+								<h1 className='text-2xl sm:text-3xl font-black text-[#0D0D0D]'>Dasbor Guru</h1>
 							)}
-							<span>!</span>
 							{userRole === 'Kepala Sekolah' && (
-								<span className='text-xs font-black uppercase px-2.5 py-1 bg-indigo-300 text-black border-2 border-black rounded-lg shadow-[2px_2px_0px_0px_#0D0D0D] ml-1 self-center'>
-									🎓 Kepala Sekolah
+								<span className='text-xs font-black uppercase px-2.5 py-1 bg-[#2F80ED] text-white border-2 border-[#0D0D0D] rounded-lg shadow-[2px_2px_0px_0px_#0D0D0D]'>
+									Kepala Sekolah
 								</span>
 							)}
 							{userRole === 'Admin' && (
-								<span className='text-xs font-black uppercase px-2.5 py-1 bg-rose-400 text-white border-2 border-black rounded-lg shadow-[2px_2px_0px_0px_#0D0D0D] ml-1 self-center'>
-									🛡️ Admin
+								<span className='text-xs font-black uppercase px-2.5 py-1 bg-[#E8451A] text-white border-2 border-[#0D0D0D] rounded-lg shadow-[2px_2px_0px_0px_#0D0D0D]'>
+									Admin
 								</span>
 							)}
 						</div>
 						<div className='flex flex-wrap items-center gap-2'>
-							<p className='text-gray-900 font-bold border-2 border-black bg-white inline-block px-3 py-1.5 rounded-md shadow-[2px_2px_0px_0px_#0D0D0D] text-xs sm:text-base'>
+							<p className='text-[#0D0D0D] font-bold border-2 border-[#0D0D0D] bg-white inline-flex items-center px-3 min-h-[34px] sm:min-h-[38px] rounded-lg shadow-[2px_2px_0px_0px_#0D0D0D] text-xs sm:text-sm'>
 								{new Date().toLocaleDateString('id-ID', {
 									weekday: 'long',
 									year: 'numeric',
@@ -623,67 +627,44 @@ export default function Home() {
 							</div>
 						</div>
 					</div>
+
 					<div
-						className='flex flex-wrap items-center justify-between md:justify-end gap-3 w-full md:w-auto relative'
+						className='flex items-center justify-end gap-2 sm:gap-2.5 w-full md:w-auto relative'
 						ref={searchRef}>
 						{/* Periode Chip di desktop: tetap berada di toolbar kanan */}
 						<div className='hidden md:block'>
 							<AcademicPeriodChip align='right' />
 						</div>
-						<div className={`relative flex items-center transition-all duration-300 ${isSearchOpen ? 'w-full md:w-64' : 'w-auto md:w-64'}`}>
+
+						<div className='relative flex-1 md:flex-none md:w-64 min-w-0'>
+							<div className='absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-[#0D0D0D]/70'>
+								<Search className='w-4 h-4' strokeWidth={2.5} />
+							</div>
 							<input
 								type='text'
 								placeholder='Cari menu atau siswa...'
-								className={`w-full neo-input !pl-10 ${!isSearchOpen && 'hidden md:block'}`}
+								className='neo-input neo-input-with-icon !h-11 !py-2 !pl-9 !pr-3 text-base font-bold placeholder:text-sm placeholder:text-gray-400 placeholder:font-medium'
 								value={searchQuery}
 								onChange={(e) => setSearchQuery(e.target.value)}
 								onFocus={() => setIsSearchOpen(true)}
 							/>
-							<div
-								className={`cursor-pointer ${!isSearchOpen ? 'md:hidden neo-card p-3 flex items-center justify-center hover:bg-yellow-400 transition-all shrink-0' : 'absolute left-3 text-gray-500'}`}
-								onClick={() => setIsSearchOpen(!isSearchOpen)}>
-								<svg
-									className='w-5 h-5'
-									fill='none'
-									stroke='currentColor'
-									viewBox='0 0 24 24'>
-									<path
-										strokeLinecap='round'
-										strokeLinejoin='round'
-										strokeWidth='2'
-										d='M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z'></path>
-								</svg>
-							</div>
-							<div className={`absolute left-3 text-gray-500 hidden md:block`}>
-								<svg
-									className='w-5 h-5'
-									fill='none'
-									stroke='currentColor'
-									viewBox='0 0 24 24'>
-									<path
-										strokeLinecap='round'
-										strokeLinejoin='round'
-										strokeWidth='2'
-										d='M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z'></path>
-								</svg>
-							</div>
 
 							{/* Search Results Dropdown */}
 							{isSearchOpen && searchQuery.trim() !== '' && (
-								<div className='absolute top-full right-0 mt-2 w-full md:w-80 neo-card overflow-hidden z-50 max-h-[60vh] overflow-y-auto p-0'>
+								<div className='absolute top-full left-0 md:left-auto md:right-0 mt-2 w-full md:w-80 bg-white border-2 border-[#0D0D0D] rounded-2xl shadow-[5px_5px_0px_0px_#0D0D0D] overflow-hidden z-50 max-h-[60vh] overflow-y-auto'>
 									{searchResults.menus.length > 0 && (
-										<div className='p-0'>
-											<div className='text-xs font-bold text-black uppercase tracking-wider px-3 py-2 border-b-2 border-black bg-yellow-300'>Menu & Aksi</div>
+										<div>
+											<div className='text-xs font-extrabold text-[#0D0D0D] uppercase tracking-wider px-3 py-2 border-b-2 border-[#0D0D0D] bg-[#F5C518]'>Menu &amp; Aksi</div>
 											{searchResults.menus.map((menu, i) => (
 												<Link
 													key={`menu-${i}`}
 													href={menu.route}
-													className='flex items-center gap-3 px-3 py-3 hover:bg-yellow-50 border-b-2 border-black last:border-b-0 transition-colors'
+													className='flex items-center gap-3 px-3 py-3 hover:bg-[#FFF5F0] border-b-2 border-[#0D0D0D] last:border-b-0 transition-colors'
 													onClick={() => setIsSearchOpen(false)}>
-													<div className={`w-8 h-8 flex items-center justify-center bg-black text-white shadow-[2px_2px_0px_0px_#0D0D0D]`}>{menu.icon}</div>
-													<div>
-														<div className='text-sm font-bold text-black'>{menu.label}</div>
-														{menu.description && <div className='text-xs text-gray-600 font-medium'>{menu.description}</div>}
+													<div className='w-8 h-8 rounded-lg flex items-center justify-center bg-[#0D0D0D] text-white shrink-0'>{menu.icon}</div>
+													<div className='min-w-0'>
+														<div className='text-sm font-bold text-[#0D0D0D] truncate'>{menu.label}</div>
+														{menu.description && <div className='text-xs text-gray-600 font-medium truncate'>{menu.description}</div>}
 													</div>
 												</Link>
 											))}
@@ -691,53 +672,51 @@ export default function Home() {
 									)}
 
 									{searchResults.siswa.length > 0 && (
-										<div className='p-0'>
-											<div className='text-xs font-bold text-black uppercase tracking-wider px-3 py-2 border-y-2 border-black bg-yellow-300'>Siswa Aktif</div>
+										<div>
+											<div className='text-xs font-extrabold text-[#0D0D0D] uppercase tracking-wider px-3 py-2 border-y-2 border-[#0D0D0D] bg-[#F5C518]'>Siswa Aktif</div>
 											{searchResults.siswa.map((siswa) => (
 												<Link
 													key={siswa.id}
 													href={`/siswa/${siswa.id}`}
-													className='flex items-center justify-between px-3 py-3 hover:bg-yellow-50 border-b-2 border-black last:border-b-0 transition-colors'
+													className='flex items-center justify-between gap-2 px-3 py-3 hover:bg-[#FFF5F0] border-b-2 border-[#0D0D0D] last:border-b-0 transition-colors'
 													onClick={() => setIsSearchOpen(false)}>
-													<div>
-														<div className='text-sm font-bold text-black'>{siswa.nama_lengkap}</div>
-														<div className='text-xs text-gray-600 font-medium'>
+													<div className='min-w-0'>
+														<div className='text-sm font-bold text-[#0D0D0D] truncate'>{siswa.nama_lengkap}</div>
+														<div className='text-xs text-gray-600 font-medium truncate'>
 															{siswa.nis} • {siswa.kelas}
 														</div>
 													</div>
-													<div className='text-xs font-bold px-2 py-1 bg-black text-white shadow-[2px_2px_0px_0px_#0D0D0D]'>Lihat</div>
+													<div className='text-xs font-bold px-2.5 py-1 rounded-lg bg-[#0D0D0D] text-white shrink-0'>Lihat</div>
 												</Link>
 											))}
 										</div>
 									)}
 
 									{searchResults.menus.length === 0 && searchResults.siswa.length === 0 && (
-										<div className='p-4 text-center text-sm font-bold text-black bg-yellow-50'>Tidak ada hasil ditemukan untuk &ldquo;{searchQuery}&rdquo;</div>
+										<div className='p-4 text-center text-sm font-bold text-[#0D0D0D] bg-[#FFF5F0]'>Tidak ada hasil ditemukan untuk &ldquo;{searchQuery}&rdquo;</div>
 									)}
 								</div>
 							)}
 						</div>
 
-						<div className={`flex-shrink-0 ${isSearchOpen ? 'hidden md:block' : ''}`}>
-							<NotificationBell />
-						</div>
+						<NotificationBell />
 
 						{(userRole === 'Admin' || userRole === 'Kepala Sekolah' || userRole === 'Bendahara') && (
 							<Link
 								href={userRole === 'Kepala Sekolah' ? '/kepsek' : userRole === 'Bendahara' ? '/bendahara' : '/admin'}
 								title={userRole === 'Kepala Sekolah' ? 'Portal Monitoring Kepala Sekolah' : userRole === 'Bendahara' ? 'Portal Keuangan & Bisaroh' : 'Portal Admin'}
-								className={`flex-shrink-0 p-3 neo-card flex items-center justify-center ${userRole === 'Kepala Sekolah' ? 'bg-indigo-300 hover:bg-indigo-400' : userRole === 'Bendahara' ? 'bg-emerald-300 hover:bg-emerald-400' : 'bg-yellow-300 hover:bg-yellow-400'} transition-all duration-200 group text-black ${isSearchOpen && 'hidden md:block'}`}>
+								className={`w-11 h-11 shrink-0 rounded-xl border-2 border-[#0D0D0D] shadow-[3px_3px_0px_0px_#0D0D0D] hover:-translate-x-[1px] hover:-translate-y-[1px] hover:shadow-[4px_4px_0px_0px_#0D0D0D] active:translate-x-[1px] active:translate-y-[1px] active:shadow-none flex items-center justify-center transition-all ${userRole === 'Kepala Sekolah' ? 'bg-[#2F80ED] text-white' : userRole === 'Bendahara' ? 'bg-[#00A693] text-white' : 'bg-[#F5C518] text-[#0D0D0D]'}`}>
 								{userRole === 'Kepala Sekolah' ? (
-									<span className='text-xl group-hover:scale-110 transition-transform'>🎓</span>
+									<span className='text-lg'>🎓</span>
 								) : userRole === 'Bendahara' ? (
-									<span className='text-xl group-hover:scale-110 transition-transform'>💼</span>
+									<span className='text-lg'>💼</span>
 								) : (
 									<svg
-										className='w-6 h-6 group-hover:scale-110 transition-transform'
+										className='w-5 h-5'
 										fill='none'
 										stroke='currentColor'
 										viewBox='0 0 24 24'
-										strokeWidth='2'>
+										strokeWidth='2.5'>
 										<path
 											strokeLinecap='round'
 											strokeLinejoin='round'
@@ -749,87 +728,71 @@ export default function Home() {
 						)}
 
 						<button
+							type='button'
 							onClick={handleLogout}
 							title='Keluar Akun'
-							className={`flex-shrink-0 p-3 neo-card flex items-center justify-center hover:bg-rose-400 transition-all duration-200 group text-black ${isSearchOpen && 'hidden md:block'}`}>
-							<svg
-								className='w-6 h-6 group-hover:-translate-x-0.5 transition-transform'
-								fill='none'
-								stroke='currentColor'
-								viewBox='0 0 24 24'>
-								<path
-									strokeLinecap='round'
-									strokeLinejoin='round'
-									strokeWidth={2}
-									d='M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1'
-								/>
-							</svg>
+							aria-label='Keluar Akun'
+							className='w-11 h-11 shrink-0 rounded-xl bg-white border-2 border-[#0D0D0D] shadow-[3px_3px_0px_0px_#0D0D0D] hover:bg-[#E8451A] hover:text-white hover:-translate-x-[1px] hover:-translate-y-[1px] hover:shadow-[4px_4px_0px_0px_#0D0D0D] active:translate-x-[1px] active:translate-y-[1px] active:shadow-none flex items-center justify-center transition-all text-[#0D0D0D] cursor-pointer'>
+							<LogOut className='w-5 h-5' strokeWidth={2.5} />
 						</button>
 						<Link
 							href='/pengaturan'
 							title='Pengaturan'
-							className={`flex-shrink-0 p-3 neo-card flex items-center justify-center hover:bg-yellow-400 transition-all duration-200 group text-black ${isSearchOpen && 'hidden md:block'}`}>
-							<svg
-								className='w-6 h-6 group-hover:rotate-45 transition-transform duration-300'
-								fill='none'
-								stroke='currentColor'
-								viewBox='0 0 24 24'>
-								<path
-									strokeLinecap='round'
-									strokeLinejoin='round'
-									strokeWidth={2}
-									d='M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z'
-								/>
-								<path
-									strokeLinecap='round'
-									strokeLinejoin='round'
-									strokeWidth={2}
-									d='M15 12a3 3 0 11-6 0 3 3 0 016 0z'
-								/>
-							</svg>
+							aria-label='Pengaturan'
+							className='w-11 h-11 shrink-0 rounded-xl bg-white border-2 border-[#0D0D0D] shadow-[3px_3px_0px_0px_#0D0D0D] hover:bg-[#F5C518] hover:-translate-x-[1px] hover:-translate-y-[1px] hover:shadow-[4px_4px_0px_0px_#0D0D0D] active:translate-x-[1px] active:translate-y-[1px] active:shadow-none flex items-center justify-center transition-all text-[#0D0D0D] group'>
+							<Settings className='w-5 h-5 group-hover:rotate-45 transition-transform duration-300' strokeWidth={2.5} />
 						</Link>
 					</div>
 				</div>
 
 				{/* Banner Khusus: Wali Kelas Rombel Binaan */}
 				{waliKelasData?.isWaliKelas && (
-					<div className='mb-8 bg-gradient-to-r from-amber-200 via-yellow-300 to-orange-200 border-[3.5px] border-black p-5 sm:p-6 rounded-2xl shadow-[6px_6px_0px_0px_#0D0D0D] flex flex-col md:flex-row md:items-center justify-between gap-5 transition-transform hover:-translate-y-0.5'>
-						<div className='flex items-start sm:items-center gap-4'>
-							<div className='w-14 h-14 bg-white border-2 border-black rounded-2xl flex items-center justify-center text-3xl shadow-[3px_3px_0px_0px_#0D0D0D] shrink-0'>
-								🌟
+					<div className='mb-8 bg-[#FFE8DC] border-[3px] border-[#0D0D0D] p-4 sm:p-6 rounded-2xl shadow-[4px_4px_0px_0px_#0D0D0D] md:shadow-[6px_6px_0px_0px_#0D0D0D] flex flex-col md:flex-row md:items-center justify-between gap-4 sm:gap-5'>
+						<div className='flex items-start gap-3.5 sm:gap-4 min-w-0'>
+							<div className='w-11 h-11 sm:w-13 sm:h-13 bg-[#F5C518] border-2 border-[#0D0D0D] rounded-xl flex items-center justify-center text-[#0D0D0D] shadow-[3px_3px_0px_0px_#0D0D0D] shrink-0'>
+								<Star className='w-5 h-5 sm:w-6 sm:h-6 fill-[#0D0D0D]' strokeWidth={2.5} />
 							</div>
-							<div>
-								<div className='flex flex-wrap items-center gap-2 mb-1'>
-									<span className='px-2.5 py-0.5 bg-black text-yellow-300 text-[11px] font-black uppercase rounded border border-black'>
+							<div className='min-w-0 flex-1'>
+								<div className='flex flex-wrap items-center gap-1.5 mb-1.5'>
+									<span className='px-2 py-0.5 bg-[#0D0D0D] text-[#F5C518] text-[10px] sm:text-[11px] font-black uppercase rounded-md border border-[#0D0D0D]'>
 										Wali Kelas Aktif
 									</span>
-									<span className='px-2 py-0.5 bg-white text-black text-[11px] font-bold uppercase rounded border border-black'>
+									<span className='px-2 py-0.5 bg-white text-[#0D0D0D] text-[10px] sm:text-[11px] font-extrabold uppercase rounded-md border-2 border-[#0D0D0D]'>
 										Rombel {waliKelasData.kelas.nama_kelas}
 									</span>
 								</div>
-								<h2 className='text-lg sm:text-xl font-black uppercase text-black'>
+								<h2 className='text-base sm:text-xl font-black uppercase text-[#0D0D0D] tracking-tight leading-snug'>
 									Kelas Binaan: {waliKelasData.kelas.nama_kelas}
 								</h2>
-								<p className='text-xs sm:text-sm font-bold text-gray-800 mt-0.5'>
-									{waliKelasData.stats?.totalSiswa || 0} Siswa Terdaftar &bull;{' '}
-									{waliKelasData.stats?.absensiHariIni?.recorded
-										? `Presensi Hari Ini: ${waliKelasData.stats.absensiHariIni.persentaseHadir}% Hadir`
-										: '⚠️ Presensi hari ini belum dicatat'}
+								<p className='text-xs sm:text-sm font-bold text-[#0D0D0D]/80 mt-1 flex flex-wrap items-center gap-1.5'>
+									<span>{waliKelasData.stats?.totalSiswa || 0} Siswa Terdaftar</span>
+									<span>&bull;</span>
+									{waliKelasData.stats?.absensiHariIni?.recorded ? (
+										<span className='inline-flex items-center gap-1 text-[#00A693] font-extrabold'>
+											<CheckCircle2 className='w-3.5 h-3.5 shrink-0' strokeWidth={2.5} />
+											Presensi: {waliKelasData.stats.absensiHariIni.persentaseHadir}% Hadir
+										</span>
+									) : (
+										<span className='inline-flex items-center gap-1 text-[#E8451A] font-extrabold'>
+											<AlertTriangle className='w-3.5 h-3.5 shrink-0' strokeWidth={2.5} />
+											Presensi hari ini belum dicatat
+										</span>
+									)}
 								</p>
 							</div>
 						</div>
 
-						<div className='flex flex-wrap items-center gap-2.5 self-start md:self-auto'>
+						<div className='flex items-center gap-2.5 w-full md:w-auto shrink-0'>
 							<Link
 								href='/wali-kelas'
-								className='neo-btn-primary !py-2.5 !px-4 bg-black text-white hover:bg-gray-800 text-xs sm:text-sm font-black uppercase tracking-wide flex items-center gap-2'>
-								<span>Buka Hub Wali Kelas</span>
-								<span>➜</span>
+								className='flex-1 md:flex-initial inline-flex items-center justify-center gap-2 px-4 py-2.5 min-h-[44px] bg-[#0D0D0D] text-white hover:bg-[#E8451A] border-2 border-[#0D0D0D] rounded-xl shadow-[3px_3px_0px_0px_#0D0D0D] hover:-translate-x-[1px] hover:-translate-y-[1px] hover:shadow-[4px_4px_0px_0px_#0D0D0D] active:translate-x-[1px] active:translate-y-[1px] active:shadow-none transition-all text-xs sm:text-sm font-black uppercase tracking-wide whitespace-nowrap'>
+								<span>Hub Wali Kelas</span>
+								<ArrowRight className='w-4 h-4 shrink-0' strokeWidth={2.5} />
 							</Link>
 							<Link
 								href='/wali-kelas?tab=presensi'
-								className='neo-btn-outline !py-2.5 !px-3 bg-white text-black hover:bg-yellow-100 text-xs sm:text-sm font-black flex items-center gap-1.5'>
-								<span>Presensi</span>
+								className='inline-flex items-center justify-center px-4 py-2.5 min-h-[44px] bg-white text-[#0D0D0D] hover:bg-[#F5C518] border-2 border-[#0D0D0D] rounded-xl shadow-[3px_3px_0px_0px_#0D0D0D] hover:-translate-x-[1px] hover:-translate-y-[1px] hover:shadow-[4px_4px_0px_0px_#0D0D0D] active:translate-x-[1px] active:translate-y-[1px] active:shadow-none transition-all text-xs sm:text-sm font-black whitespace-nowrap'>
+								Presensi
 							</Link>
 						</div>
 					</div>
