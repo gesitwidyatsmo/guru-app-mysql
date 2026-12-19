@@ -126,4 +126,29 @@ describe('ModalPilihJadwal Component', () => {
 		fireEvent.click(screen.getByRole('button', { name: /Semua Hari \(4\)/i }));
 		expect(screen.getByText(/Kelas VII\.A/i)).toBeInTheDocument();
 	});
+
+	it('mengirim nilai ceklis Jangan tampilkan otomatis lagi ketika ditutup atau memilih jadwal', () => {
+		const onClose = jest.fn();
+		const onSelectJadwal = jest.fn();
+
+		render(
+			<ModalPilihJadwal
+				isOpen={true}
+				onClose={onClose}
+				onSelectJadwal={onSelectJadwal}
+				mode='jurnal'
+				todayDateStr={todayStr}
+				jadwalHariIni={jadwalHariIni}
+				allJadwal={allJadwal}
+				existingRecords={[]}
+			/>
+		);
+
+		const checkbox = screen.getByLabelText(/Jangan tampilkan otomatis lagi/i);
+		fireEvent.click(checkbox);
+		expect(checkbox).toBeChecked();
+
+		fireEvent.click(screen.getByRole('button', { name: /Input Manual \/ Tutup/i }));
+		expect(onClose).toHaveBeenCalledWith(true);
+	});
 });

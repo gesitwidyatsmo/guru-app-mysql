@@ -194,3 +194,51 @@ export const findSavedAbsensiForJadwal = (jadwalItem, absensiSessions = [], targ
 		}) || null
 	);
 };
+
+/**
+ * Menghitung ringkasan beban mengajar mingguan dari daftar jadwal (sudah digabung per blok).
+ * @param {Array<Object>} jadwalList
+ * @returns {{ totalHari: number, totalSesi: number, totalJP: number, mergedList: Array<Object> }}
+ */
+export const computeJadwalSummary = (jadwalList = []) => {
+	const mergedList = mergeConsecutiveJadwal(jadwalList);
+	const hariSet = new Set();
+	let totalJP = 0;
+
+	for (const item of mergedList) {
+		const hariNorm = normalizeHariName(item.hari);
+		if (hariNorm) hariSet.add(hariNorm);
+		const slots = parseJamPelajaran(item.jam_ke);
+		totalJP += slots.length > 0 ? slots.length : 1;
+	}
+
+	return {
+		totalHari: hariSet.size,
+		totalSesi: mergedList.length,
+		totalJP,
+		mergedList,
+	};
+};
+
+/**
+ * Menghasilkan fingerprint deterministik dari daftar jadwal user agar sistem tahu
+ * apakah jadwal berubah sejak terakhir kali dikonfirmasi oleh guru.
+ * @param {Array<Object>} jadwalList
+ * @returns {string}
+ */
+export const computeJadwalFingerprint = (jadwalList = []) => {
+	if (!Array.isArray(jadwalList) || jadwalList.length === 0) return 'empty';
+	const normalizedRows = jadwalList
+		.map((item) => {
+			const hari = normalizeHariName(item?.hari);
+			const jamKe = normalizeJamKe(item?.jam_ke) || String(item?.jam_ke || '').trim();
+			const kelas = String(item?.kelas || '').trim().toLowerCase();
+			const mapel = String(item?.mapel || '').trim().toLowerCase();
+			const mulai = String(item?.jam_mulai || '').trim().slice(0, 5);
+			const selesai = String(item?.jam_selesai || '').trim().slice(0, 5);
+			return `${hari}|${jamKe}|${kelas}|${mapel}|${mulai}-${selesai}`;
+		})
+		.sort();
+	return normalizedRows.join(';');
+};
+

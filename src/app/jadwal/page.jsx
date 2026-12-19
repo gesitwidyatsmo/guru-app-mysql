@@ -1,13 +1,15 @@
 'use client';
 
 import { useState, useEffect, useCallback } from 'react';
+import { useRouter } from 'next/navigation';
 import ModalJadwal from '../components/ModalJadwal';
 import Loader from '../components/loading';
 import Swal from 'sweetalert2';
-import { Clock, Edit2, Trash2, Plus, ChevronLeft } from 'lucide-react';
+import { Clock, Edit2, Trash2, Plus, ChevronLeft, CheckCircle2 } from 'lucide-react';
 import { useAcademic } from '@/context/AcademicContext';
 import AcademicPeriodChip, { ArchiveBanner } from '@/app/components/AcademicPeriodChip';
 import { isSameHari } from '@/lib/dateUtils';
+import { computeJadwalFingerprint } from '@/lib/jadwalUtils';
 
 const listHari = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', "Jum'at", 'Sabtu'];
 
@@ -28,6 +30,7 @@ const brutalSwal = Swal.mixin({
 export default function JadwalPage() {
 
 	// Academic context
+	const router = useRouter();
 	const { tahunAjar, tahunAjarAktif, buildPeriodeQuery, isLoading: isAcademicLoading } = useAcademic();
 	const activeTahunAjar = tahunAjar || tahunAjarAktif || '2026/2027';
 	const isViewingActiveYear = !tahunAjarAktif || activeTahunAjar === tahunAjarAktif;
@@ -37,6 +40,9 @@ export default function JadwalPage() {
 	const [allJadwal, setAllJadwal] = useState([]);
 	const [filteredJadwal, setFilteredJadwal] = useState([]);
 	const [loading, setLoading] = useState(true);
+	const [currentUserId, setCurrentUserId] = useState('');
+	const [isVerifyMode, setIsVerifyMode] = useState(false);
+	const [confirmingVerify, setConfirmingVerify] = useState(false);
 
 	// Modal State
 	const [isModalOpen, setIsModalOpen] = useState(false);
@@ -53,6 +59,9 @@ export default function JadwalPage() {
 				return;
 			}
 			const authJson = await authRes.json();
+			if (authJson?.user?.id) {
+				setCurrentUserId(authJson.user.id);
+			}
 			if (authJson?.user?.role === 'Admin') {
 				setAllJadwal([]);
 				return;
@@ -80,8 +89,49 @@ export default function JadwalPage() {
 	useEffect(() => {
 		const hariIniIndex = new Date().getDay();
 		setSelectedHari(listHari[hariIniIndex]);
+		if (typeof window !== 'undefined') {
+			const params = new URLSearchParams(window.location.search);
+			if (params.get('verify') === '1') {
+				setIsVerifyMode(true);
+			}
+		}
 		fetchJadwal();
 	}, [fetchJadwal]);
+
+	const handleConfirmJadwalSelesai = async () => {
+		setConfirmingVerify(true);
+		try {
+			const res = await fetch('/api/jadwal/verify', {
+				method: 'POST',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify({ tahun_ajar: activeTahunAjar }),
+			});
+			const data = res.ok ? await res.json() : null;
+			const fp = data?.currentFingerprint || computeJadwalFingerprint(allJadwal);
+			const ta = data?.tahunAjar || activeTahunAjar;
+			if (typeof window !== 'undefined' && currentUserId && ta) {
+				localStorage.setItem(`jadwal_verify_${currentUserId}_${ta}`, fp);
+				sessionStorage.removeItem(`jadwal_verify_dismissed_${currentUserId}_${ta}`);
+			}
+			await brutalSwal.fire({
+				icon: 'success',
+				title: 'JADWAL TERKONFIRMASI!',
+				text: 'Jadwal mengajar Anda telah diverifikasi untuk KBM dan rekap penggajian.',
+				timer: 1800,
+				showConfirmButton: false,
+			});
+			router.push('/');
+		} catch (err) {
+			console.error(err);
+			brutalSwal.fire({
+				icon: 'error',
+				title: 'GAGAL',
+				text: 'Tidak dapat menyimpan konfirmasi jadwal.',
+			});
+		} finally {
+			setConfirmingVerify(false);
+		}
+	};
 
 	// Filter Logic
 	useEffect(() => {
@@ -264,6 +314,27 @@ export default function JadwalPage() {
 
 				{/* Archive Banner */}
 				<ArchiveBanner />
+
+				{isVerifyMode && (
+					<div className='bg-[#A3E635] border-[4px] border-[#0D0D0D] shadow-[8px_8px_0px_0px_#0D0D0D] p-5 flex flex-col md:flex-row md:items-center justify-between gap-4'>
+						<div className='space-y-1'>
+							<h2 className='font-black text-base sm:text-lg uppercase tracking-wider text-[#0D0D0D]'>
+								Mode Pemeriksaan &amp; Perbaikan Jadwal
+							</h2>
+							<p className='text-xs sm:text-sm font-bold text-[#0D0D0D]'>
+								Silakan ubah, tambah, atau hapus jadwal yang kurang sesuai. Setelah semua benar, klik tombol konfirmasi di samping.
+							</p>
+						</div>
+						<button
+							type='button'
+							onClick={handleConfirmJadwalSelesai}
+							disabled={confirmingVerify}
+							className='h-[52px] px-5 bg-[#0D0D0D] text-white hover:bg-white hover:text-[#0D0D0D] border-[3px] border-[#0D0D0D] shadow-[4px_4px_0px_0px_#0D0D0D] font-black text-xs sm:text-sm uppercase tracking-wider inline-flex items-center justify-center gap-2 shrink-0 cursor-pointer transition-all disabled:opacity-60'>
+							<CheckCircle2 className='w-5 h-5' strokeWidth={2.5} />
+							<span>{confirmingVerify ? 'MENYIMPAN...' : 'JADWAL SUDAH BENAR (OKE)'}</span>
+						</button>
+					</div>
+				)}
 
 				<div className='flex flex-col md:flex-row justify-between items-start md:items-center gap-4 bg-white p-6 border-[4px] border-[#0D0D0D] shadow-[8px_8px_0px_0px_#0D0D0D] rounded-none'>
 					<div className='flex flex-col gap-2'>

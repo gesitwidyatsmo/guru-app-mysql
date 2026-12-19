@@ -97,6 +97,7 @@ export default function JurnalPage() {
 	const didAutoOpenQueryRef = useRef(false);
 	const didAutoPromptJadwalRef = useRef(false);
 	const [isJadwalPopupOpen, setIsJadwalPopupOpen] = useState(false);
+	const [hideAutoJadwalPopup, setHideAutoJadwalPopup] = useState(false);
 	const [userJadwalList, setUserJadwalList] = useState([]);
 
 	// State Deteksi Konflik Jam Mengajar (Tingkat Kelas - Opsi 1)
@@ -328,9 +329,12 @@ export default function JurnalPage() {
 					});
 					setIsModalOpen(true);
 				} else if (!didAutoPromptJadwalRef.current && currentUserRole !== 'Kepala Sekolah') {
+					const hideKey = `hide_auto_jadwal_popup_jurnal_${currentUserId}`;
+					const isHidden = typeof window !== 'undefined' && localStorage.getItem(hideKey) === '1';
+					setHideAutoJadwalPopup(isHidden);
 					const todayNow = getTodayDateString();
 					const todayJadwal = getJadwalHariIni(loadedJadwal, todayNow);
-					if (todayJadwal.length > 0) {
+					if (!isHidden && todayJadwal.length > 0) {
 						didAutoPromptJadwalRef.current = true;
 						setIsJadwalPopupOpen(true);
 					}
@@ -768,7 +772,21 @@ export default function JurnalPage() {
 	);
 	const allMergedJadwal = useMemo(() => getAllMergedJadwal(userJadwalList), [userJadwalList]);
 
-	const handleSelectJadwal = (jadwalItem, existingJournal = null) => {
+	const saveHideAutoJadwalPref = (dontShowAgain) => {
+		const isHidden = Boolean(dontShowAgain);
+		setHideAutoJadwalPopup(isHidden);
+		if (typeof window !== 'undefined' && userId) {
+			const hideKey = `hide_auto_jadwal_popup_jurnal_${userId}`;
+			if (isHidden) {
+				localStorage.setItem(hideKey, '1');
+			} else {
+				localStorage.removeItem(hideKey);
+			}
+		}
+	};
+
+	const handleSelectJadwal = (jadwalItem, existingJournal = null, dontShowAgain = false) => {
+		saveHideAutoJadwalPref(dontShowAgain);
 		setIsJadwalPopupOpen(false);
 		if (existingJournal) {
 			handleOpenModal(existingJournal);
@@ -2669,13 +2687,17 @@ export default function JurnalPage() {
 
 			<ModalPilihJadwal
 				isOpen={isJadwalPopupOpen}
-				onClose={() => setIsJadwalPopupOpen(false)}
+				onClose={(dontShowAgain = false) => {
+					saveHideAutoJadwalPref(dontShowAgain);
+					setIsJadwalPopupOpen(false);
+				}}
 				onSelectJadwal={handleSelectJadwal}
 				mode='jurnal'
 				todayDateStr={todayStr}
 				jadwalHariIni={jadwalHariIni}
 				allJadwal={allMergedJadwal}
 				existingRecords={journals}
+				initialDontShowAgain={hideAutoJadwalPopup}
 			/>
 		</div>
 	);

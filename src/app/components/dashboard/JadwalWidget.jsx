@@ -23,32 +23,52 @@ const isJurnalFilled = (jadwal, jurnalHariIni = []) => {
 	});
 };
 
-export default function JadwalWidget({ jadwalHariIni = [], hariIni, jurnalHariIni = [] }) {
+export default function JadwalWidget({
+	jadwalHariIni = [],
+	hariIni,
+	jurnalHariIni = [],
+	isJadwalVerified = true,
+	onOpenVerifyModal = null,
+}) {
 	return (
 		<div className='bg-white border-[3px] border-[#18181B] shadow-[6px_6px_0px_0px_#18181B] rounded-2xl p-5 sm:p-6 mb-8'>
-			<div className='flex items-center justify-between mb-6 border-b-2 border-[#18181B] pb-4 gap-3'>
+			<div className='flex flex-wrap items-center justify-between mb-6 border-b-2 border-[#18181B] pb-4 gap-3'>
 				<h2 className='text-lg sm:text-2xl font-black text-[#18181B] flex items-center gap-3 uppercase tracking-wider'>
 					<span className='bg-[#F2CC8F] border-2 border-[#18181B] p-2 rounded-lg shadow-[2px_2px_0px_0px_#18181B]'>📅</span>
 					Jadwal Hari Ini
 					<span className='text-sm hidden lg:block font-bold text-[#18181B] border-2 border-[#18181B] bg-[#F6F4EF] rounded-lg px-2.5 py-1 shadow-[2px_2px_0px_0px_#18181B]'>({hariIni})</span>
 				</h2>
-				<Link
-					href='/jadwal'
-					className='bg-[#18181B] text-white border-2 border-[#18181B] font-bold px-3.5 py-2 rounded-xl shadow-[3px_3px_0px_0px_#18181B] flex items-center gap-2 hover:bg-[#F2CC8F] hover:text-[#18181B] hover:shadow-none hover:translate-x-[2px] hover:translate-y-[2px] transition-all text-xs sm:text-sm whitespace-nowrap'>
-					Lihat Semua
-					<svg
-						className='w-4 h-4'
-						fill='none'
-						stroke='currentColor'
-						viewBox='0 0 24 24'>
-						<path
-							strokeLinecap='round'
-							strokeLinejoin='round'
-							strokeWidth={2.5}
-							d='M9 5l7 7-7 7'
-						/>
-					</svg>
-				</Link>
+				<div className='flex flex-wrap items-center gap-2'>
+					{onOpenVerifyModal && (
+						<button
+							type='button'
+							onClick={onOpenVerifyModal}
+							className={`border-2 border-[#18181B] font-black px-3 py-2 rounded-xl shadow-[3px_3px_0px_0px_#18181B] hover:shadow-none hover:translate-x-[2px] hover:translate-y-[2px] transition-all text-xs sm:text-sm whitespace-nowrap cursor-pointer ${
+								isJadwalVerified
+									? 'bg-[#EAF7F0] text-[#18181B] hover:bg-[#52B788]'
+									: 'bg-[#F2CC8F] text-[#18181B] hover:bg-[#E07A5F]'
+							}`}>
+							{isJadwalVerified ? '✓ Cek Jadwal' : '⚠ Konfirmasi Jadwal'}
+						</button>
+					)}
+					<Link
+						href='/jadwal'
+						className='bg-[#18181B] text-white border-2 border-[#18181B] font-bold px-3.5 py-2 rounded-xl shadow-[3px_3px_0px_0px_#18181B] flex items-center gap-2 hover:bg-[#F2CC8F] hover:text-[#18181B] hover:shadow-none hover:translate-x-[2px] hover:translate-y-[2px] transition-all text-xs sm:text-sm whitespace-nowrap'>
+						Lihat Semua
+						<svg
+							className='w-4 h-4'
+							fill='none'
+							stroke='currentColor'
+							viewBox='0 0 24 24'>
+							<path
+								strokeLinecap='round'
+								strokeLinejoin='round'
+								strokeWidth={2.5}
+								d='M9 5l7 7-7 7'
+							/>
+						</svg>
+					</Link>
+				</div>
 			</div>
 			{jadwalHariIni.length > 0 ? (
 				<div className='space-y-4'>

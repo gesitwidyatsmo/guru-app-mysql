@@ -96,6 +96,7 @@ export default function AbsensiMapelPage() {
 	const [userJadwalList, setUserJadwalList] = useState([]);
 	const [todayAbsensiAllSessions, setTodayAbsensiAllSessions] = useState([]);
 	const [isJadwalPopupOpen, setIsJadwalPopupOpen] = useState(false);
+	const [hideAutoJadwalPopup, setHideAutoJadwalPopup] = useState(false);
 	const didAutoPromptJadwalRef = useRef(false);
 
 	// MODE: 'input' (Form Input), 'edit' (Form Edit), 'rekap' (Tampilan Tabel Hasil)
@@ -257,7 +258,10 @@ export default function AbsensiMapelPage() {
 
 						if (Array.isArray(jadwalData)) {
 							setUserJadwalList(jadwalData);
-							if (!hasQueryPreset && !didAutoPromptJadwalRef.current) {
+							const hideKey = `hide_auto_jadwal_popup_absensi_${resolvedUserId}`;
+							const isHidden = typeof window !== 'undefined' && localStorage.getItem(hideKey) === '1';
+							setHideAutoJadwalPopup(isHidden);
+							if (!hasQueryPreset && !isHidden && !didAutoPromptJadwalRef.current) {
 								const todayJadwal = getJadwalHariIni(jadwalData, syncedToday);
 								if (todayJadwal.length > 0) {
 									didAutoPromptJadwalRef.current = true;
@@ -1269,7 +1273,21 @@ export default function AbsensiMapelPage() {
 		}
 	}, [isAcademicLoading, currentUserId, userRole, buildPeriodeQuery]);
 
-	const handleSelectJadwal = (jadwalItem) => {
+	const saveHideAutoJadwalPref = (dontShowAgain) => {
+		const isHidden = Boolean(dontShowAgain);
+		setHideAutoJadwalPopup(isHidden);
+		if (typeof window !== 'undefined' && currentUserId) {
+			const hideKey = `hide_auto_jadwal_popup_absensi_${currentUserId}`;
+			if (isHidden) {
+				localStorage.setItem(hideKey, '1');
+			} else {
+				localStorage.removeItem(hideKey);
+			}
+		}
+	};
+
+	const handleSelectJadwal = (jadwalItem, _existingMatch = null, dontShowAgain = false) => {
+		saveHideAutoJadwalPref(dontShowAgain);
 		setIsJadwalPopupOpen(false);
 		const todayNow = getTodayDateString();
 		const resolvedKelas = matchOptionCaseInsensitive(kelasList, jadwalItem.kelas, ['kelas', 'nama_kelas']) || jadwalItem.kelas || '';
@@ -2099,13 +2117,17 @@ export default function AbsensiMapelPage() {
 
 			<ModalPilihJadwal
 				isOpen={isJadwalPopupOpen}
-				onClose={() => setIsJadwalPopupOpen(false)}
+				onClose={(dontShowAgain = false) => {
+					saveHideAutoJadwalPref(dontShowAgain);
+					setIsJadwalPopupOpen(false);
+				}}
 				onSelectJadwal={handleSelectJadwal}
 				mode='absensi'
 				todayDateStr={todayDateStr}
 				jadwalHariIni={jadwalHariIni}
 				allJadwal={allMergedJadwal}
 				existingRecords={todayAbsensiAllSessions}
+				initialDontShowAgain={hideAutoJadwalPopup}
 			/>
 		</div>
 	);

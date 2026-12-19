@@ -15,28 +15,35 @@ export default function ModalPilihJadwal({
 	jadwalHariIni = [],
 	allJadwal = [],
 	existingRecords = [],
+	initialDontShowAgain = false,
 }) {
 	const resolvedToday = todayDateStr || getTodayDateString();
 	const todayDayName = useMemo(() => getDayNameID(resolvedToday), [resolvedToday]);
 	const [selectedTab, setSelectedTab] = useState(null);
+	const [userDontShowAgain, setUserDontShowAgain] = useState(null);
 	const activeTab = selectedTab ?? (jadwalHariIni.length > 0 ? 'today' : 'all');
+	const dontShowAgain = userDontShowAgain ?? initialDontShowAgain;
 
 	const handleClose = () => {
+		const flag = dontShowAgain;
 		setSelectedTab(null);
-		onClose?.();
+		setUserDontShowAgain(null);
+		onClose?.(flag);
 	};
 
 	useEffect(() => {
 		if (!isOpen) return undefined;
 		const handleKeyDown = (e) => {
 			if (e.key === 'Escape') {
+				const flag = userDontShowAgain ?? initialDontShowAgain;
 				setSelectedTab(null);
-				onClose?.();
+				setUserDontShowAgain(null);
+				onClose?.(flag);
 			}
 		};
 		window.addEventListener('keydown', handleKeyDown);
 		return () => window.removeEventListener('keydown', handleKeyDown);
-	}, [isOpen, onClose]);
+	}, [isOpen, onClose, userDontShowAgain, initialDontShowAgain]);
 
 	const formattedDateLabel = useMemo(() => {
 		try {
@@ -172,8 +179,10 @@ export default function ModalPilihJadwal({
 									key={item.id || `${item.hari}-${item.kelas}-${item.mapel}-${item.jam_ke}-${idx}`}
 									type='button'
 									onClick={() => {
+										const flag = dontShowAgain;
 										setSelectedTab(null);
-										onSelectJadwal?.(item, existingMatch);
+										setUserDontShowAgain(null);
+										onSelectJadwal?.(item, existingMatch, flag);
 									}}
 									className={`w-full text-left p-3.5 sm:p-4 rounded-2xl border-2 border-[#18181B] transition-all cursor-pointer flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
 										isDone
@@ -257,16 +266,29 @@ export default function ModalPilihJadwal({
 				</div>
 
 				{/* Footer */}
-				<div className='px-4 sm:px-6 py-3.5 bg-[#EDEAE2] border-t-2 border-[#18181B] flex flex-wrap items-center justify-between gap-2.5 shrink-0'>
-					<p className='text-[11px] font-bold text-[#18181B]/75'>
-						Klik salah satu sesi jadwal untuk mengisi input secara otomatis.
-					</p>
-					<button
-						type='button'
-						onClick={handleClose}
-						className='px-4 py-2 min-h-[40px] bg-white hover:bg-[#F2CC8F] text-[#18181B] border-2 border-[#18181B] rounded-xl shadow-[2px_2px_0px_0px_#18181B] text-xs font-black uppercase tracking-wider cursor-pointer transition-all'>
-						Input Manual / Tutup
-					</button>
+				<div className='px-4 sm:px-6 py-3.5 bg-[#EDEAE2] border-t-2 border-[#18181B] space-y-2.5 shrink-0'>
+					<label className='flex items-center gap-2 cursor-pointer select-none w-fit'>
+						<input
+							type='checkbox'
+							checked={dontShowAgain}
+							onChange={(e) => setUserDontShowAgain(e.target.checked)}
+							className='w-4 h-4 accent-[#18181B] border-2 border-[#18181B] rounded cursor-pointer'
+						/>
+						<span className='text-xs font-bold text-[#18181B]'>
+							Jangan tampilkan otomatis lagi saat membuka halaman ini
+						</span>
+					</label>
+					<div className='flex flex-wrap items-center justify-between gap-2.5'>
+						<p className='text-[11px] font-bold text-[#18181B]/75'>
+							Klik salah satu sesi jadwal untuk mengisi input secara otomatis.
+						</p>
+						<button
+							type='button'
+							onClick={handleClose}
+							className='px-4 py-2 min-h-[40px] bg-white hover:bg-[#F2CC8F] text-[#18181B] border-2 border-[#18181B] rounded-xl shadow-[2px_2px_0px_0px_#18181B] text-xs font-black uppercase tracking-wider cursor-pointer transition-all'>
+							Input Manual / Tutup
+						</button>
+					</div>
 				</div>
 			</div>
 		</div>

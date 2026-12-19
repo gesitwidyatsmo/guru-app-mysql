@@ -1,42 +1,35 @@
 import fs from 'fs';
 import path from 'path';
 import { getSchoolBranding } from '@/lib/schoolBranding';
+import { decodeDataUrlImage, parseAppIconParams, renderAppIconPng } from '@/lib/appIconUtils';
 
+export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
-export async function GET() {
+const FALLBACK_CANDIDATES = ['logo gwa.png', 'logo smp.png', 'logo_kiri.png'];
+
+async function tryRenderIcon(buffer, options) {
 	try {
+		return await renderAppIconPng(buffer, options);
+	} catch (err) {
+		console.warn('Gagal memproses app icon dengan sharp:', err?.message || err);
+		return null;
+	}
+}
+
+export async function GET(request) {
+	try {
+		const { searchParams } = new URL(request.url);
+		const options = parseAppIconParams(searchParams);
+
 		// 1. Ambil logo dari database (menggunakan in-memory cache dari schoolBranding)
 		const branding = await getSchoolBranding();
-		const logoData = branding?.logo;
+		const decodedDbLogo = decodeDataUrlImage(branding?.logo);
 
-		if (logoData && typeof logoData === 'string' && logoData.startsWith('data:image/')) {
-			const matches = logoData.match(/^data:([A-Za-z-+/]+);base64,(.+)$/);
-			if (matches && matches.length === 3) {
-				const contentType = matches[1];
-				const buffer = Buffer.from(matches[2], 'base64');
-
-				return new Response(buffer, {
-					status: 200,
-					headers: {
-						'Content-Type': contentType,
-						'Cache-Control': 'public, max-age=3600, stale-while-revalidate=86400',
-					},
-				});
-			}
-		}
-
-		// 2. Fallback jika di database belum ada logo / tidak ada settingan: tetap gunakan logo GWA
-		const fallbackCandidates = [
-			path.join(process.cwd(), 'public', 'logo gwa.png'),
-			path.join(process.cwd(), 'public', 'logo smp.png'),
-			path.join(process.cwd(), 'public', 'logo_kiri.png'),
-		];
-
-		for (const filePath of fallbackCandidates) {
-			if (fs.existsSync(filePath)) {
-				const buffer = fs.readFileSync(filePath);
-				return new Response(buffer, {
+		if (decodedDbLogo) {
+			const rendered = await tryRenderIcon(decodedDbLogo.buffer, options);
+			if (rendered) {
+				return new Response(rendered, {
 					status: 200,
 					headers: {
 						'Content-Type': 'image/png',
@@ -44,6 +37,23 @@ export async function GET() {
 					},
 				});
 			}
+		}
+
+		// 2. Fallback jika di database belum ada logo / gagal diproses: gunakan file logo di public/
+		for (const filename of FALLBACK_CANDIDATES) {
+			const filePath = path.join(process.cwd(), 'public', filename);
+			if (!fs.existsSync(filePath)) continue;
+
+			const rawBuffer = fs.readFileSync(filePath);
+			const rendered = (await tryRenderIcon(rawBuffer, options)) || rawBuffer;
+
+			return new Response(rendered, {
+				status: 200,
+				headers: {
+					'Content-Type': 'image/png',
+					'Cache-Control': 'public, max-age=3600, stale-while-revalidate=86400',
+				},
+			});
 		}
 
 		return new Response('Logo not found', { status: 404 });

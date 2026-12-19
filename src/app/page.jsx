@@ -11,15 +11,18 @@ import QuickActions from './components/dashboard/QuickActions';
 import MenuUtama from './components/dashboard/MenuUtama';
 import Leaderboard from './components/dashboard/Leaderboard';
 import JadwalWidget from './components/dashboard/JadwalWidget';
+import ModalVerifikasiJadwal from './components/ModalVerifikasiJadwal';
 import NotificationBell from './components/dashboard/NotificationBell';
 import DashboardCharts from './components/dashboard/DashboardCharts';
 import AcademicPeriodChip, { ArchiveBanner } from './components/AcademicPeriodChip';
 import { useAcademic } from '@/context/AcademicContext';
 import { getTodayDateString } from '@/lib/dateUtils';
+import { computeJadwalFingerprint } from '@/lib/jadwalUtils';
 import { AlertTriangle, ArrowRight, Award, CheckCircle2, ClipboardCheck, LogOut, Search, Settings, Star, Users } from 'lucide-react';
 
 export default function Home() {
-	const { buildPeriodeQuery, isLoading: isAcademicLoading } = useAcademic();
+	const { tahunAjar, tahunAjarAktif, buildPeriodeQuery, isLoading: isAcademicLoading } = useAcademic();
+	const activeTahunAjar = tahunAjar || tahunAjarAktif || '';
 	const [stat, setStat] = useState({
 		siswa: 0,
 		mapel: 0,
@@ -27,12 +30,19 @@ export default function Home() {
 		jurnal: 0,
 	});
 
+	const [userId, setUserId] = useState('');
 	const [userRole, setUserRole] = useState(null);
 	const [userName, setUserName] = useState('');
 	const [waliKelasData, setWaliKelasData] = useState(null);
 
+	const [allUserJadwal, setAllUserJadwal] = useState([]);
 	const [jadwalHariIni, setJadwalHariIni] = useState([]);
 	const [jurnalHariIni, setJurnalHariIni] = useState([]);
+	const [isVerifyModalOpen, setIsVerifyModalOpen] = useState(false);
+	const [isJadwalVerified, setIsJadwalVerified] = useState(true);
+	const [isVerifyHiddenForever, setIsVerifyHiddenForever] = useState(false);
+	const [confirmingJadwal, setConfirmingJadwal] = useState(false);
+	const didPromptVerifyRef = useRef(false);
 	const [leaderboard, setLeaderboard] = useState({
 		topPositif: [],
 		topNegatif: [],
@@ -68,7 +78,7 @@ export default function Home() {
 
 		const fetchData = async () => {
 			try {
-				const [resSiswa, resMapel, resKelas, resJadwal, resJurnal, resPoin, resAuth, resWali] = await Promise.all([
+				const [resSiswa, resMapel, resKelas, resJadwal, resJurnal, resPoin, resAuth, resWali, resVerify] = await Promise.all([
 					fetch(`/api/siswa?${periodeQuery}`, { cache: 'no-store' }),
 					fetch('/api/mapel', { cache: 'no-store' }),
 					fetch(`/api/kelas?${periodeQuery}`, { cache: 'no-store' }),
@@ -77,6 +87,7 @@ export default function Home() {
 					fetch(`/api/poin?${periodeQuery}`, { cache: 'no-store' }),
 					fetch('/api/auth/me', { cache: 'no-store' }),
 					fetch('/api/wali-kelas/my-class', { cache: 'no-store' }),
+					fetch(`/api/jadwal/verify${activeTahunAjar ? `?tahun_ajar=${encodeURIComponent(activeTahunAjar)}` : ''}`, { cache: 'no-store' }),
 				]);
 
 				const dataSiswa = resSiswa.ok ? await resSiswa.json() : [];
@@ -85,6 +96,7 @@ export default function Home() {
 				const dataJadwal = resJadwal.ok ? await resJadwal.json() : [];
 				const dataJurnal = resJurnal.ok ? await resJurnal.json() : [];
 				const dataPoin = resPoin.ok ? await resPoin.json() : [];
+				const dataVerify = resVerify.ok ? await resVerify.json() : null;
 
 				if (resWali?.ok) {
 					const dataWali = await resWali.json();
@@ -93,9 +105,14 @@ export default function Home() {
 					}
 				}
 
+				let currentUserId = '';
+				let currentUserRole = '';
 				if (resAuth.ok) {
 					const dataAuth = await resAuth.json();
 					const role = dataAuth.user.role;
+					currentUserId = dataAuth.user.id || '';
+					currentUserRole = role || '';
+					setUserId(currentUserId);
 					setUserRole(role);
 					setUserName(dataAuth.user.nama_lengkap);
 
@@ -172,7 +189,29 @@ export default function Home() {
 				setJurnalHariIni(jurnalToday);
 
 				setLeaderboard({ topPositif, topNegatif });
+				setAllUserJadwal(Array.isArray(dataJadwal) ? dataJadwal : []);
 				setJadwalHariIni(jadwalFiltered);
+
+				// Cek apakah guru perlu memverifikasi jadwal mengajarnya saat awal masuk
+				const resolvedTa = dataVerify?.tahunAjar || activeTahunAjar;
+				if (currentUserId && (currentUserRole === 'Guru' || currentUserRole === 'Wali Kelas')) {
+					const fp = dataVerify?.currentFingerprint || computeJadwalFingerprint(dataJadwal);
+					const localKey = `jadwal_verify_${currentUserId}_${resolvedTa}`;
+					const hideKey = `jadwal_verify_hide_${currentUserId}_${resolvedTa}`;
+					const dismissKey = `jadwal_verify_dismissed_${currentUserId}_${resolvedTa}`;
+					const localVerified = typeof window !== 'undefined' && localStorage.getItem(localKey) === fp;
+					const localHidden = typeof window !== 'undefined' && localStorage.getItem(hideKey) === '1';
+					const verifiedFlag = Boolean(dataVerify?.verified || localVerified);
+					const hiddenFlag = Boolean(dataVerify?.dismissedForever || localHidden);
+					setIsJadwalVerified(verifiedFlag);
+					setIsVerifyHiddenForever(hiddenFlag);
+
+					const dismissedSession = typeof window !== 'undefined' && sessionStorage.getItem(dismissKey) === '1';
+					if (!verifiedFlag && !hiddenFlag && !dismissedSession && !didPromptVerifyRef.current) {
+						didPromptVerifyRef.current = true;
+						setIsVerifyModalOpen(true);
+					}
+				}
 			} catch (error) {
 				console.error('Gagal mengambil data:', error);
 			} finally {
@@ -181,7 +220,96 @@ export default function Home() {
 		};
 
 		fetchData();
-	}, [hariIni, router, buildPeriodeQuery, isAcademicLoading]);
+	}, [hariIni, router, buildPeriodeQuery, isAcademicLoading, activeTahunAjar]);
+
+	const syncHideVerifyPreference = async (dontShowAgain, actionType = 'dismiss_forever') => {
+		const hideKey = userId && activeTahunAjar ? `jadwal_verify_hide_${userId}_${activeTahunAjar}` : '';
+		if (typeof window !== 'undefined' && hideKey) {
+			if (dontShowAgain) {
+				localStorage.setItem(hideKey, '1');
+			} else {
+				localStorage.removeItem(hideKey);
+			}
+		}
+		setIsVerifyHiddenForever(Boolean(dontShowAgain));
+		if (actionType === 'dismiss_forever') {
+			try {
+				await fetch('/api/jadwal/verify', {
+					method: 'POST',
+					headers: { 'Content-Type': 'application/json' },
+					body: JSON.stringify({
+						tahun_ajar: activeTahunAjar,
+						action: 'dismiss_forever',
+						dismissForever: Boolean(dontShowAgain),
+					}),
+				});
+			} catch {
+				// Abaikan jika gagal sinkron pasif
+			}
+		}
+	};
+
+	const handleConfirmJadwal = async (dontShowAgain = false) => {
+		setConfirmingJadwal(true);
+		try {
+			const res = await fetch('/api/jadwal/verify', {
+				method: 'POST',
+				headers: { 'Content-Type': 'application/json' },
+				body: JSON.stringify({
+					tahun_ajar: activeTahunAjar,
+					dismissForever: Boolean(dontShowAgain),
+				}),
+			});
+			const data = res.ok ? await res.json() : null;
+			const fp = data?.currentFingerprint || computeJadwalFingerprint(allUserJadwal);
+			const ta = data?.tahunAjar || activeTahunAjar;
+			if (typeof window !== 'undefined' && userId && ta) {
+				localStorage.setItem(`jadwal_verify_${userId}_${ta}`, fp);
+				sessionStorage.removeItem(`jadwal_verify_dismissed_${userId}_${ta}`);
+				if (dontShowAgain) {
+					localStorage.setItem(`jadwal_verify_hide_${userId}_${ta}`, '1');
+				} else {
+					localStorage.removeItem(`jadwal_verify_hide_${userId}_${ta}`);
+				}
+			}
+			setIsJadwalVerified(true);
+			setIsVerifyHiddenForever(Boolean(dontShowAgain));
+			setIsVerifyModalOpen(false);
+			Swal.mixin({
+				toast: true,
+				position: 'top-end',
+				showConfirmButton: false,
+				timer: 2800,
+				timerProgressBar: true,
+			}).fire({
+				icon: 'success',
+				title: 'Jadwal terkonfirmasi benar! Siap untuk KBM & rekap penggajian.',
+			});
+		} catch (err) {
+			console.error('Gagal konfirmasi jadwal:', err);
+			Swal.fire('Gagal', 'Tidak dapat menyimpan konfirmasi jadwal. Coba lagi.', 'error');
+		} finally {
+			setConfirmingJadwal(false);
+		}
+	};
+
+	const handleEditJadwalFromPopup = async (dontShowAgain = false) => {
+		if (dontShowAgain || isVerifyHiddenForever) {
+			await syncHideVerifyPreference(dontShowAgain, 'dismiss_forever');
+		}
+		setIsVerifyModalOpen(false);
+		router.push('/jadwal?verify=1');
+	};
+
+	const handleCloseVerifyPopup = async (dontShowAgain = false) => {
+		if (typeof window !== 'undefined' && userId && activeTahunAjar) {
+			sessionStorage.setItem(`jadwal_verify_dismissed_${userId}_${activeTahunAjar}`, '1');
+		}
+		setIsVerifyModalOpen(false);
+		if (dontShowAgain || isVerifyHiddenForever) {
+			await syncHideVerifyPreference(dontShowAgain, 'dismiss_forever');
+		}
+	};
 
 	// Quick Actions (Menu Utama - Sering dipakai)
 	const quickActions = useMemo(
@@ -950,8 +1078,23 @@ export default function Home() {
 					jadwalHariIni={jadwalHariIni}
 					hariIni={hariIni}
 					jurnalHariIni={jurnalHariIni}
+					isJadwalVerified={isJadwalVerified}
+					onOpenVerifyModal={() => setIsVerifyModalOpen(true)}
 				/>
 			</div>
+
+			<ModalVerifikasiJadwal
+				isOpen={isVerifyModalOpen}
+				onClose={handleCloseVerifyPopup}
+				onConfirm={handleConfirmJadwal}
+				onEdit={handleEditJadwalFromPopup}
+				confirming={confirmingJadwal}
+				jadwalList={allUserJadwal}
+				tahunAjar={activeTahunAjar}
+				userName={userName}
+				isVerified={isJadwalVerified}
+				initialDontShowAgain={isVerifyHiddenForever}
+			/>
 		</main>
 	);
 }

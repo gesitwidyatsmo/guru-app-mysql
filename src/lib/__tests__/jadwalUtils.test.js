@@ -6,6 +6,8 @@ import {
 	matchOptionCaseInsensitive,
 	findFilledJurnalForJadwal,
 	findSavedAbsensiForJadwal,
+	computeJadwalSummary,
+	computeJadwalFingerprint,
 } from '@/lib/jadwalUtils';
 
 describe('Unit Test: jadwalUtils (Jadwal Mengajar & Penggabungan Sesi)', () => {
@@ -100,6 +102,36 @@ describe('Unit Test: jadwalUtils (Jadwal Mengajar & Penggabungan Sesi)', () => {
 			expect(findFilledJurnalForJadwal(jadwalItem, journals, '2026-12-18')?.id).toBe('j1');
 			expect(findFilledJurnalForJadwal(jadwalItem, journals, '2026-12-19')).toBeNull();
 			expect(findSavedAbsensiForJadwal(jadwalItem, absensiSessions, '2026-12-18')?.id).toBe('s1');
+		});
+	});
+
+	describe('computeJadwalSummary & computeJadwalFingerprint', () => {
+		it('menghitung total hari, total sesi, dan total JP mingguan dengan akurat', () => {
+			const raw = [
+				{ id: '1', hari: 'Senin', jam_ke: '1', jam_mulai: '07:15', jam_selesai: '07:55', kelas: 'IX.A', mapel: 'Bahasa Indonesia' },
+				{ id: '2', hari: 'Senin', jam_ke: '2', jam_mulai: '07:55', jam_selesai: '08:35', kelas: 'IX.A', mapel: 'Bahasa Indonesia' },
+				{ id: '3', hari: 'Selasa', jam_ke: '3-5', jam_mulai: '08:35', jam_selesai: '10:55', kelas: 'VIII.B', mapel: 'Bahasa Indonesia' },
+			];
+			const summary = computeJadwalSummary(raw);
+			expect(summary.totalHari).toBe(2);
+			expect(summary.totalSesi).toBe(2);
+			expect(summary.totalJP).toBe(5);
+		});
+
+		it('menghasilkan fingerprint deterministik tidak bergantung urutan dan berubah jika jadwal berubah', () => {
+			const listA = [
+				{ hari: 'Senin', jam_ke: '1', kelas: 'IX.A', mapel: 'Bahasa Indonesia', jam_mulai: '07:15', jam_selesai: '07:55' },
+				{ hari: 'Selasa', jam_ke: '2', kelas: 'IX.B', mapel: 'Bahasa Indonesia', jam_mulai: '07:55', jam_selesai: '08:35' },
+			];
+			const listB = [listA[1], listA[0]];
+			const listChanged = [
+				listA[0],
+				{ hari: 'Selasa', jam_ke: '3', kelas: 'IX.B', mapel: 'Bahasa Indonesia', jam_mulai: '08:35', jam_selesai: '09:15' },
+			];
+
+			expect(computeJadwalFingerprint(listA)).toBe(computeJadwalFingerprint(listB));
+			expect(computeJadwalFingerprint(listA)).not.toBe(computeJadwalFingerprint(listChanged));
+			expect(computeJadwalFingerprint([])).toBe('empty');
 		});
 	});
 });
