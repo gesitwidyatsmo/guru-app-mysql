@@ -308,6 +308,12 @@ export async function PUT(req) {
 
 		if (key === 'profil_sekolah') {
 			clearSchoolBrandingCache();
+			try {
+				const { revalidatePath } = await import('next/cache');
+				revalidatePath('/', 'layout');
+			} catch {
+				// Abaikan saat dipanggil di luar konteks request Next.js (mis. unit test)
+			}
 			if (value && typeof value === 'object' && value.alamat !== undefined) {
 				await syncProfilAlamatToRaporSettings(client, value.alamat);
 			}

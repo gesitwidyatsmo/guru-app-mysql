@@ -10,17 +10,45 @@ export default function LoginClient({ initialBranding = null }) {
 	const router = useRouter();
 
 	const [formData, setFormData] = useState({ username: '', password: '', rememberMe: false });
-	const [logoSekolah] = useState(initialBranding?.logo || null);
-	const [namaSekolah] = useState(initialBranding?.nama || null);
+	const [logoSekolah, setLogoSekolah] = useState(initialBranding?.logo || null);
+	const [namaSekolah, setNamaSekolah] = useState(initialBranding?.nama || null);
 
 	useEffect(() => {
-		// Simpan branding awal ke localStorage agar sinkron dengan client
+		let cancelled = false;
+
+		// Simpan branding awal ke localStorage agar sinkron dengan client, atau muat fallback jika SSR kosong
 		if (typeof window !== 'undefined') {
 			if (initialBranding?.logo) {
 				localStorage.setItem('school_logo', initialBranding.logo);
 			}
 			if (initialBranding?.nama) {
 				localStorage.setItem('school_name', initialBranding.nama);
+			}
+
+			if (!initialBranding?.logo || !initialBranding?.nama) {
+				const cachedLogo = localStorage.getItem('school_logo');
+				const cachedName = localStorage.getItem('school_name');
+				if (!initialBranding?.logo && cachedLogo) setLogoSekolah(cachedLogo);
+				if (!initialBranding?.nama && cachedName) setNamaSekolah(cachedName);
+
+				fetch('/api/settings?key=profil_sekolah')
+					.then((res) => (res.ok ? res.json() : null))
+					.then((data) => {
+						if (cancelled) return;
+						const val = data?.value;
+						const fetchedLogo = val?.logo_kiri || val?.logo_kanan || null;
+						const fetchedName = val?.nama_sekolah || null;
+						if (fetchedLogo) {
+							setLogoSekolah(fetchedLogo);
+							localStorage.setItem('school_logo', fetchedLogo);
+						}
+						if (fetchedName) {
+							setNamaSekolah(fetchedName);
+							localStorage.setItem('school_name', fetchedName);
+							document.title = fetchedName;
+						}
+					})
+					.catch(() => {});
 			}
 		}
 
@@ -36,6 +64,10 @@ export default function LoginClient({ initialBranding = null }) {
 			// Hapus parameter dari URL agar tidak muncul terus saat refresh
 			router.replace('/login');
 		}
+
+		return () => {
+			cancelled = true;
+		};
 	}, [router, initialBranding]);
 
 	const [loading, setLoading] = useState(false);
